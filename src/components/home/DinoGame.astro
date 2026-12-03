@@ -1,13 +1,42 @@
 ---
-const gameUrl = `${import.meta.env.BASE_URL}vendor/chrome-dino/game.html`;
+const base = import.meta.env.BASE_URL;
+const games = [
+    { id: 'dino', name: 'Dino', title: 'Chrome Dinosaur game', url: `${base}vendor/chrome-dino/game.html`, source: 'https://github.com/wayou/t-rex-runner' },
+    { id: 'snake', name: 'Snake', title: 'Classic Snake game', url: `${base}vendor/pixel-arcade/snake.html`, source: 'https://github.com/wasay-khanzada/Snake-Game' },
+    { id: 'pong', name: 'Pong', title: 'Classic Pong game', url: `${base}vendor/pixel-arcade/pong.html`, source: 'https://github.com/iampavangandhi/JSGames' },
+];
 ---
-<div class="dino-panel">
+<div class="dino-panel" data-arcade>
     <header class="dino-header">
         <h2 id="dino-heading" tabindex="-1">take a break.</h2>
-        <a href="https://github.com/wayou/t-rex-runner" target="_blank" rel="noopener noreferrer">Chrome Dino ↗</a>
+        <div class="arcade-actions">
+            <select aria-label="Choose an arcade game" data-arcade-select>
+                {games.map(game => <option value={game.id} data-url={game.url} data-title={game.title} data-source={game.source}>{game.name}</option>)}
+            </select>
+            <a href={games[0].source} data-arcade-source target="_blank" rel="noopener noreferrer" aria-label="Game source code">Source ↗</a>
+        </div>
     </header>
-    <iframe src={gameUrl} title="Chrome Dinosaur game" class="dino-frame"></iframe>
+    <iframe src={games[0].url} title={games[0].title} class="dino-frame" data-arcade-frame></iframe>
 </div>
+<script>
+    function bindArcade() {
+        const panel = document.querySelector<HTMLElement>('[data-arcade]');
+        const select = panel?.querySelector<HTMLSelectElement>('[data-arcade-select]');
+        const frame = panel?.querySelector<HTMLIFrameElement>('[data-arcade-frame]');
+        const source = panel?.querySelector<HTMLAnchorElement>('[data-arcade-source]');
+        if (!select || !frame || !source || select.dataset.bound) return;
+        select.dataset.bound = 'true';
+        select.addEventListener('change', () => {
+            const choice = select.selectedOptions[0];
+            if (!choice?.dataset.url || !choice.dataset.title || !choice.dataset.source) return;
+            frame.title = choice.dataset.title;
+            frame.src = choice.dataset.url;
+            source.href = choice.dataset.source;
+        });
+    }
+    document.addEventListener('astro:page-load', bindArcade);
+    bindArcade();
+</script>
 <style>
     :global(.home-redesign .projects-region:has(.dino-panel)) {
         grid-template-rows: minmax(0, 1fr);
@@ -39,6 +68,9 @@ const gameUrl = `${import.meta.env.BASE_URL}vendor/chrome-dino/game.html`;
         font-weight: 400;
         transform: rotate(-1.35deg);
     }
+    .arcade-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .arcade-actions select { font: inherit; font-size: 11px; color: var(--text); background: var(--bg); border: 1px solid var(--border); padding: 2px 5px; border-radius: 0; max-width: 90px; }
+    .arcade-actions select:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
     .dino-header a { color: var(--muted); font-size: 10px; text-decoration: none; }
     .dino-header a:hover, .dino-header a:focus-visible { color: var(--text); }
     .dino-frame { width: 100%; height: 100%; min-height: 0; display: block; border: 0; }

@@ -12,3 +12,14 @@ for (const asset of ['runner.js', 'theme.js', 'game.css', 'sprite-1x.png', 'spri
     assert.ok(content.length > 0, 'Missing Dino asset: ' + asset);
 }
 console.log('Homepage Dino integration verified: iframe, assets, and no legacy carousel.');
+
+assert.match(homepage, /data-arcade-select/, 'Game selector missing');
+for (const name of ['snake', 'pong']) {
+    assert.ok(homepage.includes('/vendor/pixel-arcade/' + name + '.html'), 'Game option missing: ' + name);
+    const gameHtml = await readFile(new URL('../dist/vendor/pixel-arcade/' + name + '.html', import.meta.url), 'utf8');
+    assert.ok(gameHtml.includes(name + '.js'), 'Game engine missing: ' + name);
+    for (const file of [name + '.js', 'LICENSE-' + name, 'arcade.css']) {
+        assert.ok((await readFile(new URL('../dist/vendor/pixel-arcade/' + file, import.meta.url))).length > 0);
+    }
+}
+console.log('Arcade integration verified: Dino, Snake and Pong.');
