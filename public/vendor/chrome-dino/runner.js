@@ -449,9 +449,9 @@
                     this.containerEl.style.width = this.dimensions.WIDTH + 'px';
                     this.containerEl.style.height = this.dimensions.HEIGHT + 'px';
                     this.distanceMeter.update(0, Math.ceil(this.distanceRan));
-                    this.stop();
+                    if (this.playing) this.stop();
                 } else {
-                    this.tRex.draw(0, 0);
+                    this.distanceMeter.update(0, 0);
                 }
 
                 // Game over panel.
@@ -499,10 +499,10 @@
                 }
 
                 this.runningTime += deltaTime;
-                var hasObstacles = this.runningTime > this.config.CLEAR_TIME;
+                var hasObstacles = this.activated && this.runningTime > this.config.CLEAR_TIME;
 
                 // First jump triggers the intro.
-                if (this.tRex.jumpCount == 1 && !this.playingIntro) {
+                if (!this.activated && this.tRex.jumpCount == 1 && !this.playingIntro) {
                     this.playIntro();
                 }
 
@@ -656,6 +656,7 @@
                         this.playing = true;
                         document.body.classList.add('game-started');
                         document.body.classList.remove('game-paused');
+                        this.time = getTimeStamp();
                         this.update();
                         if (window.errorPageController) {
                             errorPageController.trackEasterEgg();
@@ -794,6 +795,7 @@
             if (!this.crashed) {
                 this.playing = true;
                 this.paused = false;
+                document.body.classList.remove('game-paused');
                 this.tRex.update(0, Trex.status.RUNNING);
                 this.time = getTimeStamp();
                 this.update();

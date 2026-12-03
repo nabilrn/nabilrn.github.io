@@ -13,7 +13,7 @@ body { background: transparent; font: 11px/1.3 ui-monospace, SFMono-Regular, Con
 .controller { display: none; }
 .instructions, .controls, .pause-note { margin: 0; text-align: center; min-height: 13px; }
 .controls, .pause-note { display: none; }
-.game-started .instructions { visibility: hidden; }
+.game-started .instructions { display: none; }
 .game-started .controls { display: block; }
 .game-paused .instructions { display: none; }
 .game-paused .pause-note { display: block; }

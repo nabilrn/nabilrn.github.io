@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getGitHubContributions, parseGitHubContributionHtml } from '../src/lib/githubContributions.ts';
 
+import snapshot from '../src/data/githubContributionsSnapshot.json' with { type: 'json' };
+
+const fixtureUsername = 'portfolio-test-fixture';
 const firstDate = Date.UTC(2025, 0, 1);
 const makeDays = () => Array.from({ length: 365 }, (_, index) => ({
     date: new Date(firstDate + index * 86400000).toISOString().slice(0, 10),
@@ -39,10 +42,10 @@ test('rejects missing counts instead of silently reporting zero', () => {
 
 test('prefers a complete calendar from GitHub', async () => {
     await withMockFetch(async (url) => {
-        assert.match(url, /github\.com\/users\/nabilrn\/contributions/);
+        assert.match(url, /github\.com\/users\/portfolio-test-fixture\/contributions/);
         return new Response(makeHtml(), { status: 200 });
     }, async () => {
-        const days = await getGitHubContributions('nabilrn');
+        const days = await getGitHubContributions(fixtureUsername);
         assert.equal(days[10].count, 3);
     });
 });
@@ -55,7 +58,7 @@ test('falls back to the JSON API after GitHub returns 503', async () => {
             ? new Response('Unavailable', { status: 503 })
             : Response.json({ contributions: makeDays() });
     }, async () => {
-        const days = await getGitHubContributions('nabilrn');
+        const days = await getGitHubContributions(fixtureUsername);
         assert.equal(days.length, 365);
         assert.equal(days[10].count, 3);
         assert.equal(requests, 2);
@@ -70,6 +73,19 @@ test('rejects truncated calendars instead of publishing misleading totals', asyn
             ? new Response('Unavailable', { status: 503 })
             : Response.json({ contributions: makeDays().slice(0, 3) });
     }, async () => {
-        assert.deepEqual(await getGitHubContributions('nabilrn'), []);
+        assert.deepEqual(await getGitHubContributions(fixtureUsername), []);
+    });
+});
+
+test('uses the verified snapshot without making network requests', async () => {
+    assert.ok(snapshot.contributions.length >= 300);
+    let requests = 0;
+    await withMockFetch(async () => {
+        requests++;
+        throw new Error('snapshot must not fetch');
+    }, async () => {
+        const days = await getGitHubContributions(snapshot.username);
+        assert.deepEqual(days, [...snapshot.contributions].sort((a, b) => a.date.localeCompare(b.date)));
+        assert.equal(requests, 0);
     });
 });
