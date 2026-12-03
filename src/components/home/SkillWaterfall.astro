@@ -185,7 +185,7 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         height: var(--skill-size);
         display: grid;
         place-items: center;
-        color: color-mix(in srgb, var(--muted) 80%, transparent);
+        color: var(--skill-rest-color, color-mix(in srgb, var(--muted) 80%, transparent));
         cursor: default;
     }
 

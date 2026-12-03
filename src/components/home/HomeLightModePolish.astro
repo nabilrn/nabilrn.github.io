@@ -25,8 +25,8 @@
     /* The animated technology rail stays monochrome while idle, but the previous
        transparent mix became too faint on #fafafa. Use an opaque tonal mix so the
        icons remain legible without competing with their brand-color hover state. */
-    html[data-theme='light'] .home-redesign .skill-item {
-        color: color-mix(in srgb, var(--muted) 90%, var(--bg));
+    html[data-theme='light'] .home-redesign .skill-waterfall {
+        --skill-rest-color: color-mix(in srgb, var(--muted) 90%, var(--bg));
     }
 
     /* Keep the NR geometry identical; only raise light-theme construction-line,
