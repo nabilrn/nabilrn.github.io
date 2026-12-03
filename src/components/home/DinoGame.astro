@@ -1,0 +1,49 @@
+---
+const gameUrl = `${import.meta.env.BASE_URL}vendor/chrome-dino/game.html`;
+---
+<div class="dino-panel">
+    <header class="dino-header">
+        <h2 id="dino-heading" tabindex="-1">take a break.</h2>
+        <a href="https://github.com/wayou/t-rex-runner" target="_blank" rel="noopener noreferrer">Chrome Dino ↗</a>
+    </header>
+    <iframe src={gameUrl} title="Chrome Dinosaur game" class="dino-frame"></iframe>
+</div>
+<style>
+    :global(.home-redesign .projects-region:has(.dino-panel)) {
+        grid-template-rows: minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .dino-panel {
+        display: grid;
+        grid-template-rows: 36px minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        background: var(--bg);
+    }
+    .dino-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 clamp(12px, .95vw, 17px);
+        border-bottom: 1px solid color-mix(in oklab, var(--border) 64%, var(--bg));
+    }
+    .dino-header h2 {
+        margin: 0;
+        font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+        font-size: 15px;
+        line-height: 1;
+        color: var(--muted);
+        font-weight: 400;
+        transform: rotate(-1.35deg);
+    }
+    .dino-header a { color: var(--muted); font-size: 10px; text-decoration: none; }
+    .dino-header a:hover, .dino-header a:focus-visible { color: var(--text); }
+    .dino-frame { width: 100%; height: 100%; min-height: 0; display: block; border: 0; }
+    .dino-frame:focus-visible { outline: 1px solid var(--muted); outline-offset: -2px; }
+    @media (min-width: 1100px) and (max-height: 859px) {
+        .dino-panel { grid-template-rows: 32px minmax(0, 1fr); }
+    }
+</style>
