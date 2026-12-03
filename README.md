@@ -5,7 +5,7 @@ Personal portfolio and blog built with Astro and deployed as a static site.
 ## What is in this repository
 
 - Bento-style portfolio homepage
-- Selected project carousel and component previews
+- Playable Chrome Dino game with locally hosted Chromium runner
 - English portfolio and Markdown blog
 - Client-side internal navigation with Astro `ClientRouter`
 - Portfolio-wide Ctrl/Cmd+K search
@@ -59,7 +59,7 @@ The portfolio can run without the metrics backend. During local development, met
 - `/404/` — custom not-found page
 - `/sitemap.xml` — custom sitemap
 
-Projects are presented directly on the homepage; there is no standalone `/projects/` route.
+Projects remain available in the portfolio-wide search; the homepage features a Chrome Dino game instead of the former project carousel. There is no standalone `/projects/` route.
 
 ## Blog content
 
@@ -191,7 +191,7 @@ For the current production cutover procedure, see [`worker/D1_SETUP.md`](worker/
 
 1. frozen pnpm install
 2. Astro check
-3. production build
+3. production build and homepage Dino integration check
 4. Astro preview smoke test
 5. accessibility audit against the generated sitemap
 
