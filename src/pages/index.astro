@@ -8,7 +8,7 @@ import IdentityProfile from '../components/home/IdentityProfile.astro';
 import NRMark from '../components/home/NRMark.astro';
 import BrandIcon from '../components/icons/BrandIcon.astro';
 import UiIcon from '../components/icons/UiIcon.astro';
-import { webProjects } from '../data/projects';
+import DinoGame from '../components/home/DinoGame.astro';
 import { getSiteContent } from '../data/siteContent';
 
 type DuolingoResponse = {
@@ -21,7 +21,6 @@ const pagePath = '/';
 const content = getSiteContent();
 const home = content.home;
 
-const selectedProjects = webProjects.slice(0, 3);
 const allPosts = await getCollection('blog', ({ data }) => !data.draft);
 const latestPosts = [...allPosts]
     .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())
@@ -144,25 +143,8 @@ try {
             </div>
 
             <div class="bottom-layout">
-                <section class="index-region projects-region" aria-labelledby="projects-heading">
-                    <header class="index-heading">
-                        <div>
-                            <span class="micro-label">Selected work</span>
-                            <h2 id="projects-heading">{content.nav.projects}</h2>
-                        </div>
-                    </header>
-
-                    <div class="index-list">
-                        {selectedProjects.map((project, index) => (
-                            <a class="index-item" href={project.liveUrl} target="_blank" rel="noopener">
-                                <span class="index-number">0{index + 1}</span>
-                                <span class="index-copy">
-                                    <strong>{project.name}</strong>
-                                    <span>{project.stack.slice(0, 4).join(' · ')}</span>
-                                </span>
-                            </a>
-                        ))}
-                    </div>
+                <section class="index-region projects-region" aria-labelledby="dino-heading">
+                    <DinoGame />
                 </section>
 
                 <section class="index-region blog-region" aria-labelledby="blog-heading">
