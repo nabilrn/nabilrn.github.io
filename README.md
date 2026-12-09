@@ -21,7 +21,8 @@ Personal portfolio and blog built with Astro and deployed as a static site.
 - Astro Content Collections
 - Inter + JetBrains Mono variable fonts
 - Cloudflare Worker + D1 for metrics and rolling analytics
-- GitHub Actions for type/build/accessibility gates
+- Cloudflare Workers Static Assets for frontend hosting
+- GitHub Actions for type/build/accessibility gates and deployment
 
 The site itself remains statically generated. Astro client routing only changes how internal page transitions are performed in the browser.
 
@@ -181,7 +182,7 @@ The original production portfolio falls back to its deployed Worker URL when thi
 
 Never commit Cloudflare API tokens or other credentials. Account IDs, D1 database IDs, and KV namespace IDs are resource identifiers rather than authentication secrets, but forks should still use their own resources.
 
-Worker deployment is intentionally manual; GitHub Actions does not publish the Cloudflare Worker.
+Metrics Worker deployment is intentionally manual; GitHub Actions publishes only the separate frontend Worker.
 
 For the current production cutover procedure, see [`worker/D1_SETUP.md`](worker/D1_SETUP.md).
 
@@ -197,19 +198,39 @@ For the current production cutover procedure, see [`worker/D1_SETUP.md`](worker/
 
 The sitemap covers the public portfolio and blog routes, so both remain part of the accessibility gate.
 
-`.github/workflows/daily-refresh.yml` refreshes profile data fetched at Astro build time, currently the GitHub contribution graph and Duolingo streak. It runs once per day at 00:10 UTC (07:10 WIB) and can also be started manually with `workflow_dispatch`.
+## Serverless frontend deployment
 
-The refresh job validates a frozen install, `astro check`, and production build first. It then calls the MyPaaS project deploy API directly instead of creating an empty commit on `main`, so scheduled refreshes do not pollute repository history or recursively trigger the normal CI workflow.
+The root `wrangler.jsonc` deploys `dist/` as Cloudflare Workers Static Assets using the separate `portfolio-web` Worker. No Astro SSR adapter, container, or VPS is required. Do not use `worker/wrangler.toml` for this deployment.
 
-Configure these repository Actions secrets for the scheduled deploy step:
+The Portfolio CI workflow runs on main pushes, pull requests, manual dispatch and daily at 00:10 UTC (07:10 WIB). On production runs it refreshes the GitHub contribution snapshot, checks and builds the site with metrics disabled for accessibility tests, and passes the verified snapshot to the deploy job. The production build restores the existing metrics endpoint, validates the static output, then deploys it directly. No automated commits are made. Pull requests never deploy. Production runs are serialized and superseded revisions are skipped.
 
-- `MYPAAS_API_URL` — MyPaaS API base ending in `/api`
-- `MYPAAS_API_TOKEN` — bearer token authorized to deploy the portfolio project
-- `MYPAAS_PROJECT_ID` — UUID of the portfolio project in MyPaaS
+Configure these repository Actions secrets before merging or dispatching the production workflow:
 
-If any required secret is missing, the refresh job fails explicitly instead of mutating repository history or silently pretending the static data was refreshed.
+- `CLOUDFLARE_API_TOKEN` — Cloudflare token scoped to the target account with Workers Scripts Edit (and any required account read permission). Do not grant D1 or KV permissions for frontend deployment.
+- `CLOUDFLARE_ACCOUNT_ID` — target Cloudflare account ID.
 
-The daily refresh only redeploys the static portfolio. It does not deploy the Cloudflare Worker or modify D1.
+For a one-off local deployment from the repository root:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+node scripts/verify-cloudflare-assets.mjs
+pnpm dlx wrangler@4 login
+pnpm dlx wrangler@4 deploy --config wrangler.jsonc
+```
+
+The asset verifier checks required routes, produces a root `404.html` if necessary, and enforces the Free plan's 25 MiB per-file / 20,000-file limits.
+
+### Domain cutover
+
+1. Deploy to the temporary workers.dev URL printed by Wrangler; verify the homepage, blog, search, OG images, audio, Dino game, sitemap and a missing URL returning HTTP 404.
+2. The temporary domain is intentionally outside the existing metrics CORS allowlist. Do not enable production metric writes from the preview; verify the API with the canonical origin separately.
+3. Record the existing DNS target for rollback. In the Cloudflare dashboard, attach `portfolio.nabilrn.space` as the frontend Worker's Custom Domain; replace only the conflicting DNS record when ready. Add the matching Custom Domain route to root `wrangler.jsonc` so future deployments preserve it. A token managing this route also needs the appropriate zone Workers Routes permission.
+4. Verify HTTPS, canonical URLs, deep links, and analytics/engagement on the production domain. Run the workflow manually to verify refresh and redeployment.
+5. Only after these checks, retire the old MyPaaS project and remove its obsolete GitHub secrets. Audit other workloads and back up the VPS before cancelling it.
+
+Rollback: restore the previous DNS target and remove the frontend Worker's Custom Domain while the old origin remains available. The metrics Worker, D1 and legacy KV are independent and must not be deleted.
 
 ## Use, fork, and remix
 

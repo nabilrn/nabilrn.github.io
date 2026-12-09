@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Refresh the committed GitHub contribution snapshot outside the MyPaaS build.
+ * Refresh the GitHub contribution snapshot before the static production build.
  * Prefer GitHub's authenticated GraphQL API; use the public JSON API if unavailable.
  * Never replace a valid snapshot with an empty/partial response.
  */
