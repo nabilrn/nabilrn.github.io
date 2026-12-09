@@ -574,27 +574,3 @@ const experienceItems = [
         }
     }
 </style>
-
-<script>
-    const panels = document.querySelectorAll<HTMLElement>('.experience-panel');
-
-    panels.forEach((panel) => {
-        const scroll = panel.querySelector<HTMLElement>('.experience-scroll');
-        if (!scroll) return;
-
-        const updateOverflowState = () => {
-            const scrollable = scroll.scrollHeight - scroll.clientHeight > 2;
-            const atBottom = !scrollable || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2;
-            panel.dataset.scrollable = scrollable ? 'true' : 'false';
-            panel.dataset.atBottom = atBottom ? 'true' : 'false';
-        };
-
-        updateOverflowState();
-        scroll.addEventListener('scroll', updateOverflowState, { passive: true });
-
-        const observer = new ResizeObserver(updateOverflowState);
-        observer.observe(scroll);
-        const timeline = scroll.querySelector<HTMLElement>('.experience-timeline');
-        if (timeline) observer.observe(timeline);
-    });
-</script>

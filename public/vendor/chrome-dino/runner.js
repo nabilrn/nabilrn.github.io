@@ -99,6 +99,13 @@
     /** @const */
     var IS_TOUCH_ENABLED = 'ontouchstart' in window;
 
+    // Reading matchMedia in each idle frame synchronizes the embedding page's layout.
+    var motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var reduceMotion = motionPreference.matches;
+    motionPreference.addEventListener('change', function (event) {
+        reduceMotion = event.matches;
+    });
+
     /**
      * Default game configuration.
      * @enum {number}
@@ -560,7 +567,7 @@
             }
 
             if (this.playing || (!this.activated &&
-                !window.matchMedia('(prefers-reduced-motion: reduce)').matches && this.tRex.blinkCount < Runner.config.MAX_BLINK_COUNT)) {
+                !reduceMotion && this.tRex.blinkCount < Runner.config.MAX_BLINK_COUNT)) {
                 this.tRex.update(deltaTime);
                 this.scheduleNextUpdate();
             }

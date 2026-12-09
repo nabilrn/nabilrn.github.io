@@ -1,5 +1,4 @@
 ---
-import { getCollection } from 'astro:content';
 import Page from '../components/Page.astro';
 import GitHubContributionGrid from '../components/GitHubContributionGrid.astro';
 import ExperienceRail from '../components/home/ExperienceRail.astro';
@@ -9,6 +8,8 @@ import NRMark from '../components/home/NRMark.astro';
 import BrandIcon from '../components/icons/BrandIcon.astro';
 import UiIcon from '../components/icons/UiIcon.astro';
 import DinoGame from '../components/home/DinoGame.astro';
+import EducationOverlayBase from '../components/home/EducationOverlayBase.astro';
+import LowerSectionsOverlay from '../components/home/LowerSectionsOverlay.astro';
 import { getSiteContent } from '../data/siteContent';
 
 type DuolingoResponse = {
@@ -20,14 +21,6 @@ type DuolingoResponse = {
 const pagePath = '/';
 const content = getSiteContent();
 const home = content.home;
-
-const allPosts = await getCollection('blog', ({ data }) => !data.draft);
-const latestPosts = [...allPosts]
-    .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())
-    .slice(0, 3);
-
-const blogPath = '/blog/';
-const education = home.education;
 
 const DUOLINGO_USERNAME = 'bilcikiwir';
 const DUOLINGO_FIELDS = 'users{id,username,streak}';
@@ -121,13 +114,7 @@ try {
                     </div>
 
                     <div class="education-region compact-region">
-                        <div class="micro-label icon-label">
-                            <UiIcon name="graduation-cap" size={12} strokeWidth={1.5} />
-                            <span>{education.heading}</span>
-                        </div>
-                        <div class="region-primary">{education.institution}</div>
-                        <div class="region-secondary">{education.degree}</div>
-                        <div class="region-meta">{education.gpa} · {education.period}</div>
+                        <EducationOverlayBase />
                     </div>
                 </section>
 
@@ -147,127 +134,11 @@ try {
                     <DinoGame />
                 </section>
 
-                <section class="index-region blog-region" aria-labelledby="blog-heading">
-                    <header class="index-heading">
-                        <div>
-                            <span class="micro-label">Writing</span>
-                            <h2 id="blog-heading">{content.nav.blog}</h2>
-                        </div>
-                        <a href={blogPath}>
-                            <span>View all</span>
-                        </a>
-                    </header>
-
-                    <div class="index-list">
-                        {latestPosts.map((post, index) => (
-                            <a class="index-item" href={`/blog/${post.slug}/`}>
-                                <span class="index-number">0{index + 1}</span>
-                                <span class="index-copy">
-                                    <strong>{post.data.title}</strong>
-                                    <span>{post.data.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
-                                </span>
-                            </a>
-                        ))}
-                    </div>
-                </section>
+                <LowerSectionsOverlay />
             </div>
         </main>
     </div>
 </Page>
-
-<script is:inline>
-    (() => {
-        const JAKARTA_TIME_ZONE = 'Asia/Jakarta';
-        const timeTarget = document.querySelector('[data-jakarta-time]');
-        const dateTarget = document.querySelector('[data-jakarta-date]');
-        const diffTarget = document.querySelector('[data-jakarta-diff]');
-        const handsTarget = document.querySelector('[data-jakarta-clock-hands]');
-        if (!timeTarget || !dateTarget || !diffTarget) return;
-
-        const timeFormatter = new Intl.DateTimeFormat('en-US', {
-            timeZone: JAKARTA_TIME_ZONE,
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-        });
-        const dateFormatter = new Intl.DateTimeFormat('en-GB', {
-            timeZone: JAKARTA_TIME_ZONE,
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-        });
-        const offsetFormatter = new Intl.DateTimeFormat('en-US', {
-            timeZone: JAKARTA_TIME_ZONE,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hourCycle: 'h23',
-        });
-
-        const getJakartaOffset = (date) => {
-            const parts = offsetFormatter.formatToParts(date);
-            const values = Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
-            const representedUtc = Date.UTC(
-                Number(values.year),
-                Number(values.month) - 1,
-                Number(values.day),
-                Number(values.hour),
-                Number(values.minute),
-                Number(values.second),
-            );
-            return Math.round((representedUtc - date.getTime()) / 60000);
-        };
-
-        const clockHandsPath = (hour, minute) => {
-            const h = hour % 12;
-            const round = (value) => Math.round(value * 1000) / 1000;
-            const minuteAngle = (minute / 60) * 2 * Math.PI;
-            const hourAngle = ((h + minute / 60) / 12) * 2 * Math.PI;
-            const hx = round(12 + 3.6 * Math.sin(hourAngle));
-            const hy = round(12 - 3.6 * Math.cos(hourAngle));
-            const mx = round(12 + 6 * Math.sin(minuteAngle));
-            const my = round(12 - 6 * Math.cos(minuteAngle));
-            return `M12 12 L${hx} ${hy} M12 12 L${mx} ${my}`;
-        };
-
-        const render = () => {
-            const now = new Date();
-            const timeParts = timeFormatter.formatToParts(now);
-            const hourPart = timeParts.find((part) => part.type === 'hour')?.value ?? '12';
-            const minutePart = timeParts.find((part) => part.type === 'minute')?.value ?? '00';
-            const dayPeriod = timeParts.find((part) => part.type === 'dayPeriod')?.value ?? '';
-
-            timeTarget.textContent = `${hourPart}:${minutePart}${dayPeriod ? ` ${dayPeriod}` : ''}`;
-            dateTarget.textContent = dateFormatter.format(now).toUpperCase();
-
-            const viewerOffset = -now.getTimezoneOffset();
-            const jakartaOffset = getJakartaOffset(now);
-            const delta = jakartaOffset - viewerOffset;
-            const absDelta = Math.abs(delta);
-
-            let diffText = '// same time';
-            if (absDelta >= 1) {
-                const hours = Math.floor(absDelta / 60);
-                const minutes = absDelta % 60;
-                const pieces = [];
-                if (hours) pieces.push(`${hours}h`);
-                if (minutes) pieces.push(`${minutes}m`);
-                diffText = `// ${pieces.join(' ')} ${delta > 0 ? 'ahead' : 'behind'}`;
-            }
-            diffTarget.textContent = diffText;
-
-            if (handsTarget) {
-                handsTarget.setAttribute('d', clockHandsPath(Number.parseInt(hourPart, 10), Number.parseInt(minutePart, 10)));
-            }
-        };
-
-        render();
-        window.setInterval(render, 30000);
-    })();
-</script>
 
 <style>
     :global(.full-main.full-main) {
@@ -385,8 +256,7 @@ try {
         border-bottom: var(--minor-stroke) solid var(--sheet-line);
     }
 
-    .region-heading,
-    .index-heading {
+    .region-heading {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -395,8 +265,7 @@ try {
 
     .heading-label,
     .icon-label,
-    .region-heading a,
-    .index-heading > a {
+    .region-heading a {
         display: inline-flex;
         align-items: center;
     }
@@ -406,8 +275,7 @@ try {
         gap: 6px;
     }
 
-    .region-heading a,
-    .index-heading > a {
+    .region-heading a {
         gap: 4px;
     }
 
@@ -419,8 +287,7 @@ try {
         font-weight: 500;
     }
 
-    .region-heading a,
-    .index-number {
+    .region-heading a {
         color: var(--muted);
         font-family: var(--font-mono);
         font-size: var(--type-micro);
@@ -668,34 +535,11 @@ try {
         grid-row: 3;
     }
 
-    .region-primary {
-        margin-top: 7px;
-        color: var(--text);
-        font-family: var(--font-sans);
-        font-size: 14px;
-        font-weight: 550;
-        line-height: 1.2;
-        letter-spacing: -0.025em;
-    }
-
-    .region-secondary,
-    .region-meta {
-        color: var(--muted);
-        font-family: var(--font-sans);
-        font-size: var(--type-meta);
-        line-height: 1.4;
-    }
-
-    .region-secondary {
-        margin-top: 5px;
-    }
-
-    .region-meta {
-        margin-top: 4px;
-    }
-
     .nr-region {
         position: relative;
+        /* Grid tracks and the region's min-height define its size independently
+           of the absolutely positioned mark. */
+        content-visibility: auto;
     }
 
     .nr-figure {
@@ -729,87 +573,6 @@ try {
     .index-region {
         display: grid;
         grid-template-rows: auto minmax(0, 1fr);
-    }
-
-    .index-heading {
-        padding: 13px 20px;
-        border-bottom: var(--minor-stroke) solid var(--sheet-line);
-    }
-
-    .index-heading h2 {
-        margin: 3px 0 0;
-        color: var(--text);
-        font-family: var(--font-sans);
-        font-size: var(--type-heading);
-        font-weight: 600;
-        line-height: 1.08;
-        letter-spacing: -0.04em;
-    }
-
-    .index-heading > a {
-        color: var(--muted);
-        font-family: var(--font-sans);
-        font-size: var(--type-meta);
-    }
-
-    .index-heading > a:hover {
-        color: var(--text);
-    }
-
-    .index-list {
-        min-height: 0;
-        display: grid;
-        grid-template-rows: repeat(3, minmax(0, 1fr));
-    }
-
-    .index-item {
-        min-width: 0;
-        min-height: 0;
-        display: grid;
-        grid-template-columns: 32px minmax(0, 1fr);
-        align-items: center;
-        gap: 12px;
-        padding: 10px 20px;
-        border-bottom: var(--minor-stroke) solid var(--sheet-line);
-        background: transparent;
-        transition: background 140ms ease;
-    }
-
-    .index-item:last-child {
-        border-bottom: 0;
-    }
-
-    .index-item:hover {
-        background: color-mix(in srgb, var(--surface) 42%, transparent);
-    }
-
-    .index-copy {
-        min-width: 0;
-        display: grid;
-        gap: 4px;
-    }
-
-    .index-copy strong {
-        min-width: 0;
-        overflow: hidden;
-        color: var(--text);
-        font-family: var(--font-sans);
-        font-size: var(--type-item);
-        font-weight: 500;
-        line-height: 1.2;
-        letter-spacing: -0.025em;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
-    .index-copy > span {
-        overflow: hidden;
-        color: var(--muted);
-        font-family: var(--font-sans);
-        font-size: var(--type-meta);
-        line-height: 1.3;
-        white-space: nowrap;
-        text-overflow: ellipsis;
     }
 
     @media (min-width: 1100px) and (min-height: 760px) {
@@ -855,9 +618,7 @@ try {
         }
 
         .contribution-region,
-        .compact-region,
-        .index-heading,
-        .index-item {
+        .compact-region {
             padding-top: 9px;
             padding-bottom: 9px;
         }
@@ -907,9 +668,6 @@ try {
             min-height: 320px;
         }
 
-        .blog-region {
-            border-top: var(--minor-stroke) solid var(--sheet-line);
-        }
     }
 
     @media (max-width: 720px) {

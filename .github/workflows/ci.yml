@@ -206,4 +206,8 @@ jobs:
           test -n "$asset"
           curl -fsS --dump-header /tmp/asset-headers --output /dev/null "$site/${asset#dist/}"
           grep -qi '^cache-control:.*immutable' /tmp/asset-headers
-          echo "Verified production security and immutable asset cache headers"
+          icon='icons/simple-icons/go.svg'
+          curl -fsS --dump-header /tmp/icon-headers --output /tmp/site-icon "$site/$icon"
+          grep -qi '^cache-control:.*max-age=86400.*must-revalidate' /tmp/icon-headers
+          cmp "dist/$icon" /tmp/site-icon
+          echo "Verified production security headers and asset caching"
