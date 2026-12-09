@@ -270,6 +270,9 @@ const siteNavigationJson = JSON.stringify({
     <SiteShell currentPath={path}>
         <slot />
     </SiteShell>
+    {import.meta.env.PROD && (
+        <script is:inline type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"ad51e9a46d3546f8826e8bef1f015fe1"}'></script>
+    )}
 </body>
 </html>
 

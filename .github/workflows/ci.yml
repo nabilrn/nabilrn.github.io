@@ -211,3 +211,15 @@ jobs:
           grep -qi '^cache-control:.*max-age=86400.*must-revalidate' /tmp/icon-headers
           cmp "dist/$icon" /tmp/site-icon
           echo "Verified production security headers and asset caching"
+
+      - name: Verify live Web Analytics beacon
+        if: steps.revision.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          site='https://portfolio.nabilrn.space'
+          for route in / /blog/; do
+            curl -fsS --retry 3 --retry-all-errors --output /tmp/portfolio-analytics.html "$site$route"
+            node -e 'const h = require("node:fs").readFileSync("/tmp/portfolio-analytics.html", "utf8"); const tags = [...h.matchAll(/<script\b[^>]*\bdata-cf-beacon\s*=[^>]*>/gi)]; if (tags.length !== 1 || !tags[0][0].includes("static.cloudflareinsights.com/beacon.min.js") || !tags[0][0].includes("ad51e9a46d3546f8826e8bef1f015fe1")) { console.error("Expected one configured beacon, found", tags.length); process.exit(1); }'
+            echo "Verified one Cloudflare Web Analytics beacon on $site$route"
+          done
