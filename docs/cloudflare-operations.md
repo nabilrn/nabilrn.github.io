@@ -6,7 +6,9 @@ Static Assets remains assets-only (no Worker execution for static requests). Clo
 The existing main CI deployment verifies security headers, immutable asset headers and HTTP routes. No new paid service or plan change is needed.
 
 ## Metrics API
-Deploy independently, only after reviewing the CI results and using credentials authorized for this existing Worker and its bindings:
+Deploy independently, only after reviewing the CI results and using credentials authorized for this existing Worker and its bindings. The `Metrics Worker` workflow validates changes with tests and an unauthenticated Wrangler dry run. To publish, configure the repository Actions secret `CLOUDFLARE_METRICS_API_TOKEN` using a separately scoped token authorized to deploy this Worker with its existing bindings. Select **Actions > Metrics Worker > Run workflow**, branch `main`. The workflow deploys only on manual dispatch and verifies the API without altering engagement counters. No D1 migrations are run. Do not reuse the frontend token without reviewing its scope.
+
+Alternatively, deploy locally:
 
 ```bash
 cd worker

@@ -1,0 +1,92 @@
+name: Metrics Worker
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'tests/metrics-worker.test.mjs'
+      - '.github/workflows/metrics-worker.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'tests/metrics-worker.test.mjs'
+      - '.github/workflows/metrics-worker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metrics-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.22.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API regression tests
+        run: node --experimental-strip-types --test tests/metrics-worker.test.mjs
+      - name: Validate Worker bundle and binding configuration
+        working-directory: worker
+        run: pnpm dlx wrangler@4.172.1 deploy --dry-run --config wrangler.toml --outdir /tmp/metrics-worker-bundle
+
+  deploy:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'nabilrn/nabilrn.github.io' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.22.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Deploy existing metrics Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_METRICS_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Configure CLOUDFLARE_METRICS_API_TOKEN in Actions secrets}"
+          pnpm dlx wrangler@4.172.1 deploy --config wrangler.toml
+      - name: Verify live API without changing counters
+        shell: bash
+        run: |
+          set -euo pipefail
+          api=https://portfolio-metrics-api.nabilrizkinavisa.workers.dev
+          origin=https://portfolio.nabilrn.space
+          curl -fsS --retry 3 --retry-all-errors -H "Origin: $origin" -D /tmp/metrics-headers -o /tmp/metrics-summary.json "$api/analytics/summary"
+          node -e 'const s = require("/tmp/metrics-summary.json"); if (s.last24Hours?.length !== 24 || typeof s.pageviews !== "number" || typeof s.visitors !== "number") process.exit(1);'
+          grep -qi "^access-control-allow-origin: $origin" /tmp/metrics-headers
+          grep -qi '^cache-control: no-store' /tmp/metrics-headers
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' "$api/analytics/view")
+          test "$code" = 204
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: application/json' -d '{}' "$api/analytics/view")
+          test "$code" = 403
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: text/plain' -d '{}' "$api/analytics/view")
+          test "$code" = 415
+          echo "Metrics API health, 24 hourly buckets, CORS and payload protection verified."
