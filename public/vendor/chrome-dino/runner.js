@@ -25,7 +25,7 @@
 
         this.config = opt_config || Runner.config;
 
-        this.dimensions = Runner.defaultDimensions;
+        this.dimensions = { ...Runner.defaultDimensions };
 
         this.canvas = null;
         this.canvasCtx = null;
@@ -51,7 +51,7 @@
         this.paused = false;
         this.inverted = false;
         this.invertTimer = 0;
-        this.resizeTimerId_ = null;
+        this.resizeFrameId_ = null;
 
         this.playCount = 0;
 
@@ -401,8 +401,13 @@
             this.startListening();
             this.update();
 
-            window.addEventListener(Runner.events.RESIZE,
-                this.debounceResize.bind(this));
+            window.addEventListener(Runner.events.RESIZE, () => {
+                if (this.resizeFrameId_ !== null) return;
+                this.resizeFrameId_ = requestAnimationFrame(() => {
+                    this.resizeFrameId_ = null;
+                    this.adjustDimensions();
+                });
+            });
         },
 
         /**
@@ -415,30 +420,15 @@
         },
 
         /**
-         * Debounce the resize event.
-         */
-        debounceResize: function () {
-            if (!this.resizeTimerId_) {
-                this.resizeTimerId_ =
-                    setInterval(this.adjustDimensions.bind(this), 250);
-            }
-        },
-
-        /**
          * Adjust game space dimensions on resize.
          */
         adjustDimensions: function () {
-            clearInterval(this.resizeTimerId_);
-            this.resizeTimerId_ = null;
+            var width = Math.max(1, this.outerContainerEl.clientWidth);
+            var pixelRatio = window.devicePixelRatio;
+            if (width === this.dimensions.WIDTH && pixelRatio === this.canvasPixelRatio_) return;
+            this.dimensions.WIDTH = width;
+            this.canvasPixelRatio_ = pixelRatio;
 
-            var boxStyles = window.getComputedStyle(this.outerContainerEl);
-            var padding = Number(boxStyles.paddingLeft.substr(0,
-                boxStyles.paddingLeft.length - 2));
-
-            this.dimensions.WIDTH = this.outerContainerEl.offsetWidth - padding * 2;
-            this.dimensions.WIDTH = Math.max(1, this.dimensions.WIDTH); // Embedded arena
-            // No fullscreen scaling inside the portfolio arena.
-            
             // Redraw the elements back onto the canvas.
             if (this.canvas) {
                 this.canvas.width = this.dimensions.WIDTH;
@@ -453,8 +443,6 @@
 
                 // Outer container and distance meter.
                 if (this.playing || this.crashed || this.paused) {
-                    this.containerEl.style.width = this.dimensions.WIDTH + 'px';
-                    this.containerEl.style.height = this.dimensions.HEIGHT + 'px';
                     this.distanceMeter.update(0, Math.ceil(this.distanceRan));
                     if (this.playing) this.stop();
                 } else {

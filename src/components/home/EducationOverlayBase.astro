@@ -1,13 +1,12 @@
 ---
 import { Image } from 'astro:assets';
+import { getSiteContent } from '../../data/siteContent';
 
 const mapsHref = 'https://www.google.com/maps/search/?api=1&query=Universitas%20Andalas%2C%20Limau%20Manis%2C%20Pauh%2C%20Padang%2C%20Sumatera%20Barat';
 const universityHref = 'https://unand.ac.id/';
 const logoSrc = 'https://fti.unand.ac.id/en/informasi/berita-dan-peristiwa/item/download/25_1ba5358f423fd20c18051fec9e856b64.html';
-const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
+const campusSrc = getSiteContent().home.education.campusPhoto;
 ---
-
-<link rel="preload" as="image" href={campusSrc} media="(min-width: 1100px) and (min-height: 760px)" fetchpriority="high" />
 
     <div class="education-panel">
         <header class="education-header">
@@ -82,9 +81,7 @@ const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
                     width={545}
                     height={307}
                     alt="Universitas Andalas rectorate building"
-                    loading="lazy"
-                    decoding="async"
-                    fetchpriority="low"
+                    loading="eager"
                 />
                 <span class="education-visit-tooltip education-photo-tooltip" role="tooltip">Visit unand.ac.id</span>
             </a>

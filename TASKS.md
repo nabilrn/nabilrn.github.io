@@ -5,11 +5,13 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 | Phase | State | Next action |
 |---|---|---|
 | 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
-| 2 Frontend performance | Follow-up implemented and benchmarked. Lighthouse 95+ remains unmet | Review PR #35, obtain university media clearance and collect RUM |
+| 2 Frontend performance | December 8–9 RUM follow-up in review | Verify field LCP and Dino CLS after an authorized release |
 | 3 Metrics Worker deployment | Local readiness verified. Production blocked | Confirm token scope, rate-limit namespace IDs and quota, then authorize manual workflow dispatch |
 | 4 Database efficiency | Corrections passed local SQLite and Wrangler D1/KV | Run production read-only inventory and verify backups before authorizing Worker rollout |
-| 5 Cloudflare edge | Free entitlements, public headers and local CSP audit complete | Verify plan, quotas, RUM, WAF and TLS settings through the dashboard |
-| 6 Finalization | PR #34 merged and live portfolio verified. PR #35 open for review | Review the follow-up and authorize any additional release |
+| 5 Cloudflare edge | One live Web Analytics beacon verified. December 8–9 RUM supplied | Compare field results after release |
+| 6 Finalization | PRs #34–#36 included on main | Review the focused RUM follow-up before authorizing a release |
+
+The current follow-up targets the education photo, Dino layout stability, and measured rendering costs. The under-50 KB campus variant depends on confirmed redistribution rights. INP needs more field samples.
 
 ## Agent workflow
 
