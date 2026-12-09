@@ -1,7 +1,7 @@
 # Cloudflare Free-tier operations
 
 ## Frontend
-Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets under the configured `/assets/` directory, one-day caching for audio, and same-origin framing (needed for the arcade), nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation; do not use a global Cache Everything rule. CSP is intentionally deferred pending an inventory of inline scripts, remote images, fonts and the analytics beacon.
+Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets under `/assets/` and one-day caching with revalidation for audio and unversioned icons. It also preserves same-origin framing for the arcade and sets nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation. Keep global Cache Everything disabled.
 
 The existing main CI deployment verifies security headers, immutable asset headers and HTTP routes. No new paid service or plan change is needed.
 
@@ -31,12 +31,29 @@ curl -i -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: applicati
 Expect 200 with 24 hourly buckets, 204, and 403, respectively. Test one legitimate article like/unlike manually; never stress-test the production API.
 
 ## Dashboard-only setup
-- Web Analytics: Analytics & Logs > Web Analytics > Add a site > select portfolio.nabilrn.space; choose automatic setup if supported, verify beacon and real-user data. Avoid duplicate manual and automatic beacons. This is independent of D1 homepage counters.
-- Observatory: run a synthetic speed test for the portfolio hostname; compare LCP/INP/CLS with RUM once data accumulates.
+- Check **Analytics & Logs → Web Analytics** and **Speed → Observatory** for the portfolio hostname before enabling any beacon. Cloudflare documents automatic Free-plan Observatory RUM with regional exclusions. Confirm whether the existing zone is collecting samples and keep one beacon per page. This is independent of D1 homepage counters. Observatory's published synthetic-test quota table starts at Pro. Local Lighthouse covers the synthetic check without an upgrade.
 - WAF: zone Security > WAF, check the Free Managed Ruleset and review existing rules. Restrict new rules to the portfolio hostname; the wildcard tunnel serves unrelated applications. The metrics workers.dev hostname is not covered by the nabilrn.space zone WAF rules. Do not add global challenges that break crawlers or analytics.
 - Compression: check Brotli/gzip on frontend responses before changing a zone rule; Cloudflare automatically negotiates compression. Do not create redundant rules.
 - D1: inspect metrics and slow/expensive queries and row counts. The schema already has composite primary keys for (hour,path), (hour,visitor_id) and (post_id,visitor_id); do not blindly add indexes. Explicit hour-only indexes overlap the composite keys but should be removed only after comparing query plans and workload measurements. Analytics data grows indefinitely; choose retention with owner approval and backup before any deletion. Legacy KV reconciliation is still active and must be audited before removal. In particular, historical MAX(likes) reconciliation can restore a previously decreased like count; verify historical data before changing the migration behavior.
 - Costs: keep Workers Free, review shared account quotas and usage; do not enable R2, paid observability, paid WAF, or extra storage for this release.
+
+### Published Free limits and observed edge behavior
+
+- Static assets-only requests are free and unlimited, with 20,000 files per Worker version and a 25 MiB per-file cap. The local build contains 114 files. Worker script execution has a 100,000-request daily account limit. [Static Assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+- D1 Free includes 5 million rows read and 100,000 rows written per day, 5 GB total storage and up to 10 databases. Maintain room for shared account usage. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+- Cloudflare lists a shared Observability Free allowance of 0.5 GB ingestion per day and seven days' retention under pricing effective December 1, 2026. Check the account's Billable Usage before deploying sampled logs. The Free Managed Ruleset is available on all plans. [Observability pricing](https://developers.cloudflare.com/observability/pricing/) · [WAF managed rules](https://developers.cloudflare.com/waf/managed-rules/) · [Observatory](https://developers.cloudflare.com/speed/observatory/)
+- Public responses negotiated Brotli, gzip and identity for the homepage and a fingerprinted stylesheet. Cloudflare reported cache hits, HTML `max-age=0, must-revalidate`, immutable stylesheet caching and HTTP/3 advertisement via `Alt-Svc`. The stylesheet's ETag returned 304 on a conditional request. Check dashboard-specific compression and TLS settings, scoped WAF and actual RUM collection with account access.
+
+### D1 fixture audit and reconciliation design
+
+SQLite 3.53.1 fixtures used 720 hours of synthetic data, with 25 paths and 100 visitors per hour. The four existing rolling-summary queries returned identical results with either the current hourly indexes or the composite primary-key indexes alone. With 100 warm measurements of all four queries, median time was 0.701 ms with the hourly indexes and 0.696 ms with composite keys only. Both performed bounded hour-range searches. Distinct visitors still used a temporary B-tree and the top-page query still used temporary group/sort B-trees. The timings do not justify an index change without workload and write-cost data from D1.
+
+The current Worker can read three legacy aggregate keys on every engagement read and again in the response to a write. An absent canonical visitor row can add two legacy lookups. The SQLite reproductions show that reseeding raises a decremented total from six back to seven, and that an interleaved like/unlike can leave the visitor unliked with a total of one.
+
+1. Start with production read-only inventory of hourly rows, database and index sizes, query rows read/written and available legacy histories. Back up and rehearse recovery of D1 and KV in an isolated environment. Account for previously applied increments and decrements before reconciling counts by post.
+2. Design the import around an explicit per-post completion marker written atomically with verified imported aggregates. Preserve canonical visitor rows, including explicit false state, and seed only missing legacy visitors until that history is confirmed. Keep the original D1 tables and KV binding available for recovery. Once a post is verified, stop repeatedly applying its legacy aggregate on request paths.
+3. Put per-visitor mutation and aggregate delta in one D1 transaction. Guard the delta on the prior canonical visitor state within that transaction. Preserve idempotency for explicit likes and unique article views. Require the existing reproductions to pass and test rollback and retries before rollout.
+4. Compare actual analytics growth with the Free allowance and the need for historical reporting. Decide retention with the owner after checking representative usage and validating recovery. Maintain the current retention while those inputs are pending.
 
 References:
 - https://developers.cloudflare.com/workers/static-assets/headers/

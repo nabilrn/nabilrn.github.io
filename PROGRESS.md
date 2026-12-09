@@ -33,6 +33,18 @@ Next: Phase 1, with pre-change performance/visual baseline when feasible. See [m
 - Build and asset verification passed. Homepage HTML is 301,761 bytes before compression, down 33,547 bytes from the planning baseline. Existing CSS, media loading behavior and feature timings are preserved.
 - Three Lighthouse runs per device and revision showed a desktop median improvement from 56 to 69 and a mobile median change from 72 to 70. The lab runs varied in how many university image bytes transferred. See the final benchmark notes for timings and caveats.
 
+## 2026-12-09 — Phase 3 Worker readiness checkpoint
+
+- Wrangler 4.172.1 dry run verified D1, read-only legacy KV, canonical origin and the configured 240-read/120-write limiters. Bundle size was 17.59 KiB, or 4.56 KiB gzip.
+- With migration 0001 applied to an isolated local D1 fixture, Wrangler dev verified duplicate article views, repeated explicit likes, unlike, share, canonical-origin preflight, rejected foreign origin, invalid input and a 24-bucket summary. Unit tests independently verified `429` and `Retry-After: 60`.
+- Read-only checks of the existing public runtime returned 200 with 24 buckets and 204 for canonical-origin preflight. The live preflight lacked the new bundle's 600-second preflight cache header. These checks do not verify the new Worker deployment.
+- GitHub's installation returned 403 for secret metadata. The owner needs to confirm the dedicated token and its scope, check namespace ID uniqueness and log allowance in Cloudflare, and authorize the manual deployment. Production write smoke checks require separate authorization.
+
+## 2026-12-09 — Phase 4 database checkpoint
+
+- The local query-plan comparison and both SQLite-backed reproductions are recorded in the [operations runbook](docs/cloudflare-operations.md). The tests track the two known data issues as TODOs and assert the required behavior.
+- Production row counts, D1 usage, history provenance and the retention window require a read-only account audit. Owner sign-off and a verified recovery backup are prerequisites for production reconciliation or retirement of historical storage.
+
 ## Checkpoint template
 
 Date / commit / branch / PR:

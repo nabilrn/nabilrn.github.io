@@ -6,9 +6,9 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 |---|---|---|
 | 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
 | 2 Frontend performance | Implemented and benchmarked locally | Verify browser behavior and report observed tradeoffs |
-| 3 Metrics Worker deployment | Blocked on credentials/authorization | Use existing manual workflow after owner approval |
-| 4 Database efficiency | Read-only audit ready | Local query plans and regression tests |
-| 5 Cloudflare edge | Blocked on dashboard access | Prepare scoped settings; no live changes without authorization |
+| 3 Metrics Worker deployment | Local readiness verified. Production blocked | Confirm token scope, rate-limit namespace IDs and quota, then authorize manual workflow dispatch |
+| 4 Database efficiency | Local audit and regression reproductions complete | Authorize production read-only audit and verify reconciliation and backup |
+| 5 Cloudflare edge | Public headers and Free entitlements checked | Verify account settings and RUM through the dashboard |
 | 6 Finalization | Pending | Consolidate evidence and final review |
 
 ## Agent workflow

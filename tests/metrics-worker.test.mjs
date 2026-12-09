@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../worker/src/index.ts';
 
@@ -76,4 +78,76 @@ test('database failures are sanitized and retain CORS', async () => {
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: 'Internal server error' });
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
+});
+
+function sqliteFixture(t, beforeRun = async () => {}) {
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../worker/migrations/0001_init.sql', import.meta.url), 'utf8'));
+  return {
+    prepare(sql) {
+      const query = database.prepare(sql);
+      return {
+        bind(...values) {
+          const bindings = Object.fromEntries(values.map((value, index) => [`?${index + 1}`, value]));
+          return {
+            first: async () => query.get(bindings) ?? null,
+            run: async () => {
+              await beforeRun(sql);
+              return { meta: query.run(bindings) };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test('legacy aggregate import should preserve a visitor unlike', {
+  todo: 'Needs an audited per-post import boundary before rollout',
+}, async (t) => {
+  const legacy = new Map([
+    ['metrics:article:likes', '7'],
+    ['visitor:article:fixture-visitor:liked', '1'],
+  ]);
+  const workerEnv = env({
+    DB: sqliteFixture(t),
+    LEGACY_METRICS: { get: async (key) => legacy.get(key) ?? null },
+  });
+  const makeLike = (liked) => post('/metrics/article', { action: 'like', visitorId: 'fixture-visitor', liked });
+
+  const response = await worker.fetch(makeLike(false), workerEnv);
+  assert.equal(response.status, 200);
+  const current = await response.json();
+  assert.equal(current.liked, false);
+  assert.equal(current.likes, 6);
+});
+
+test('concurrent like and unlike should keep visitor state and aggregate aligned', {
+  todo: 'Needs an atomic state and aggregate write',
+}, async (t) => {
+  const incrementReached = Promise.withResolvers();
+  const releaseIncrement = Promise.withResolvers();
+  const DB = sqliteFixture(t, async (sql) => {
+    if (!sql.includes('INSERT INTO post_metrics (post_id, likes)')) return;
+    incrementReached.resolve();
+    await releaseIncrement.promise;
+  });
+  const workerEnv = env({ DB });
+  const makeLike = (liked) => post('/metrics/article', { action: 'like', visitorId: 'fixture-visitor', liked });
+
+  const like = worker.fetch(makeLike(true), workerEnv);
+  try {
+    await Promise.race([incrementReached.promise, like]);
+    assert.equal((await worker.fetch(makeLike(false), workerEnv)).status, 200);
+  } finally {
+    releaseIncrement.resolve();
+    await like;
+  }
+
+  const response = await worker.fetch(new Request(api + '/metrics/article?visitorId=fixture-visitor'), workerEnv);
+  assert.equal(response.status, 200);
+  const current = await response.json();
+  assert.equal(current.liked, false);
+  assert.equal(current.likes, 0);
 });
