@@ -20,8 +20,13 @@ for (const path of ['index.html', 'blog/index.html', '404.html', 'sitemap.xml', 
 const headers = await readFile(join(root, '_headers'), 'utf8');
 if (!headers.includes('X-Content-Type-Options: nosniff') ||
     !headers.includes('X-Frame-Options: SAMEORIGIN') ||
-    !/\/_astro\/\*\s+Cache-Control: public, max-age=31536000, immutable/.test(headers)) {
+    !/\/assets\/\*\s+Cache-Control: public, max-age=31536000, immutable/.test(headers)) {
   throw new Error('Cloudflare security/cache headers missing');
+}
+
+const bundledAssets = await readdir(join(root, 'assets'), { withFileTypes: true });
+if (!bundledAssets.some(entry => entry.isFile() && /\.[a-zA-Z0-9_-]{8}\.(?:js|css|woff2)$/.test(entry.name))) {
+  throw new Error('Missing fingerprinted assets in configured Astro build directory');
 }
 
 let files = 0;

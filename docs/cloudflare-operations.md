@@ -1,12 +1,14 @@
 # Cloudflare Free-tier operations
 
 ## Frontend
-Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets, one-day caching for audio, and same-origin framing (needed for the arcade), nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation; do not use a global Cache Everything rule. CSP is intentionally deferred pending an inventory of inline scripts, remote images, fonts and the analytics beacon.
+Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets under the configured `/assets/` directory, one-day caching for audio, and same-origin framing (needed for the arcade), nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation; do not use a global Cache Everything rule. CSP is intentionally deferred pending an inventory of inline scripts, remote images, fonts and the analytics beacon.
 
 The existing main CI deployment verifies security headers, immutable asset headers and HTTP routes. No new paid service or plan change is needed.
 
 ## Metrics API
-Deploy independently, only after reviewing the CI results and using credentials authorized for this existing Worker and its bindings:
+Deploy independently, only after reviewing the CI results and using credentials authorized for this existing Worker and its bindings. The `Metrics Worker` workflow validates changes with tests and an unauthenticated Wrangler dry run. To publish, configure the repository Actions secret `CLOUDFLARE_METRICS_API_TOKEN` using a separately scoped token authorized to deploy this Worker with its existing bindings. Select **Actions > Metrics Worker > Run workflow**, branch `main`. The workflow deploys only on manual dispatch and verifies the API without altering engagement counters. No D1 migrations are run. Do not reuse the frontend token without reviewing its scope.
+
+Alternatively, deploy locally:
 
 ```bash
 cd worker
