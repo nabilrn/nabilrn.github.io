@@ -164,6 +164,7 @@ const siteNavigationJson = JSON.stringify({
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <slot name="head" />
     <script is:inline>
       (() => {
         const applyStoredTheme = () => {
@@ -264,7 +265,6 @@ const siteNavigationJson = JSON.stringify({
     <script is:inline type="application/ld+json" set:html={webPageJson}></script>
     <script is:inline type="application/ld+json" set:html={siteNavigationJson}></script>
 
-    <slot name="head" />
     <ClientRouter />
 </head>
 <body>

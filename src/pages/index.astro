@@ -54,7 +54,7 @@ try {
 
 <Page title={home.seoTitle} description={home.seoDescription} path={pagePath}>
     <link slot="head" rel="preload" as="image" href={home.education.campusPhoto}
-        media="(min-width: 1100px) and (min-height: 760px)" fetchpriority="high" />
+        media={home.education.campusPhotoDesktopMedia} fetchpriority="high" />
     <div class="home-redesign" data-home-redesign>
         <HomeHeader />
 

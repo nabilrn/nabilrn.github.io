@@ -5,7 +5,7 @@ const homepage = await readFile(new URL('../dist/index.html', import.meta.url), 
 const head = homepage.slice(0, homepage.indexOf('</head>'));
 const campusPhoto = homepage.match(/<img\b[^>]*\balt="Universitas Andalas rectorate building"[^>]*>/i)?.[0];
 assert.ok(campusPhoto, 'Homepage must render the education photograph');
-assert.match(campusPhoto, /\bloading="eager"/, 'The preloaded photograph must load eagerly');
+assert.match(campusPhoto, /\bloading="lazy"/, 'Keep the campus photo lazy by default on narrow screens');
 const campusSrc = campusPhoto.match(/\bsrc="([^"]+)"/)?.[1];
 assert.ok([...head.matchAll(/<link\b[^>]*\brel="preload"[^>]*>/g)].some(([link]) =>
     campusSrc && link.includes(`href="${campusSrc}"`) && link.includes('fetchpriority="high"') && link.includes('media=')

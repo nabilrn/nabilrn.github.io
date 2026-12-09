@@ -82,6 +82,7 @@ const siteContent = {
             'Portfolio of Nabil Rizki Navisa - Software Engineer and Information Systems graduate from Universitas Andalas with GPA 3.71, based in Jakarta, Indonesia. Focused on AI agents, web, mobile, and IT infrastructure.',
         education: {
             campusPhoto: 'https://www.unand.ac.id/images/gedung%20rektorat.jpg',
+            campusPhotoDesktopMedia: '(min-width: 1100px) and (min-height: 760px)',
             heading: 'Education',
             degree: 'Bachelor of Information Systems',
             institution: 'Universitas Andalas',

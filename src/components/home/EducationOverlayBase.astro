@@ -5,7 +5,7 @@ import { getSiteContent } from '../../data/siteContent';
 const mapsHref = 'https://www.google.com/maps/search/?api=1&query=Universitas%20Andalas%2C%20Limau%20Manis%2C%20Pauh%2C%20Padang%2C%20Sumatera%20Barat';
 const universityHref = 'https://unand.ac.id/';
 const logoSrc = 'https://fti.unand.ac.id/en/informasi/berita-dan-peristiwa/item/download/25_1ba5358f423fd20c18051fec9e856b64.html';
-const campusSrc = getSiteContent().home.education.campusPhoto;
+const { campusPhoto, campusPhotoDesktopMedia } = getSiteContent().home.education;
 ---
 
     <div class="education-panel">
@@ -77,16 +77,27 @@ const campusSrc = getSiteContent().home.education.campusPhoto;
                 aria-label="Visit Universitas Andalas official website"
             >
                 <Image
-                    src={campusSrc}
+                    src={campusPhoto}
                     width={545}
                     height={307}
                     alt="Universitas Andalas rectorate building"
-                    loading="eager"
+                    loading="lazy"
+                    decoding="async"
+                    fetchpriority="low"
                 />
                 <span class="education-visit-tooltip education-photo-tooltip" role="tooltip">Visit unand.ac.id</span>
             </a>
         </div>
     </div>
+
+<script define:vars={{ campusPhotoDesktopMedia }} data-astro-rerun>
+    const photo = document.querySelector('.education-photo img');
+    if (photo && window.matchMedia(campusPhotoDesktopMedia).matches) {
+        photo.fetchPriority = 'high';
+        photo.decoding = 'auto';
+        photo.loading = 'eager';
+    }
+</script>
 
 <style is:global>
     .home-redesign .identity-board .education-region {
