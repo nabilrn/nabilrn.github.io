@@ -1,4 +1,4 @@
-export type SearchKind = 'page' | 'project' | 'blog';
+export type SearchKind = 'page' | 'blog';
 
 export interface SearchEntry {
   id: string;
@@ -8,7 +8,6 @@ export interface SearchEntry {
   description: string;
   href: string;
   searchText: string;
-  external?: boolean;
 }
 
 export function normalizeSearchText(value: string): string {
@@ -54,7 +53,6 @@ export function scoreSearchEntry(entry: SearchEntry, rawQuery: string): number {
 
   const kindBoost: Record<SearchKind, number> = {
     page: 8,
-    project: 6,
     blog: 5,
   };
 

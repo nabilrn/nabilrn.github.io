@@ -1,16 +1,9 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
-import { webProjects } from '../data/projects';
 import { getSiteContent } from '../data/siteContent';
 import { buildSearchText, type SearchEntry } from '../lib/search';
 
 export const prerender = true;
-
-const slugify = (value: string) => value
-  .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-  .replace(/[^a-zA-Z0-9]+/g, '-')
-  .replace(/^-+|-+$/g, '')
-  .toLowerCase();
 
 export const GET: APIRoute = async () => {
   const site = getSiteContent();
@@ -37,17 +30,6 @@ export const GET: APIRoute = async () => {
     },
   ];
 
-  const projects: SearchEntry[] = webProjects.map((project, index) => ({
-    id: `project-${slugify(project.name)}-${index}`,
-    kind: 'project',
-    category: 'Projects',
-    title: project.name,
-    description: project.desc,
-    href: project.liveUrl,
-    external: true,
-    searchText: buildSearchText(project.name, project.desc, project.stack),
-  }));
-
   const blog: SearchEntry[] = posts
     .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())
     .map((post) => ({
@@ -60,7 +42,7 @@ export const GET: APIRoute = async () => {
       searchText: buildSearchText(post.data.title, post.data.description, post.data.tags, post.body),
     }));
 
-  const entries = [...pages, ...projects, ...blog];
+  const entries = [...pages, ...blog];
 
   return new Response(JSON.stringify({
     generatedAt: new Date().toISOString(),

@@ -25,11 +25,15 @@ for (const name of ['snake', 'pong']) {
 console.log('Arcade integration verified: Dino, Snake and Pong.');
 
 const searchIndex = JSON.parse(await readFile(new URL('../dist/search-index.json', import.meta.url), 'utf8'));
-const projects = searchIndex.entries.filter(entry => entry.kind === 'project');
-assert.ok(projects.length > 0, 'Project search entries must remain available');
-for (const project of projects) {
-    assert.ok(project.title && project.description && project.searchText, 'Incomplete project search metadata');
-    assert.match(project.href, /^https?:\/\//, 'Project link must remain external');
-    assert.equal(project.external, true);
+assert.ok(Array.isArray(searchIndex.entries), 'Search index must contain entries');
+assert.equal(searchIndex.count, searchIndex.entries.length);
+assert.ok(searchIndex.entries.some(entry => entry.kind === 'page' && entry.href === '/'), 'Overview must be searchable');
+assert.ok(searchIndex.entries.some(entry => entry.kind === 'page' && entry.href === '/blog/'), 'Blog index must be searchable');
+assert.ok(searchIndex.entries.some(entry => entry.kind === 'blog'), 'Published blog posts must be searchable');
+for (const entry of searchIndex.entries) {
+    assert.ok(['page', 'blog'].includes(entry.kind), 'Unexpected search entry kind: ' + entry.kind);
+    assert.ok(entry.title && entry.description && entry.searchText, 'Incomplete search metadata');
+    assert.match(entry.href, /^\/(?!\/)/, 'Search links must be internal');
 }
-console.log('Project search metadata verified: ' + projects.length + ' entries.');
+assert.match(homepage, /placeholder="Search pages and blog\.\.\."/i, 'Search dialog copy must describe supported content');
+console.log('Search verified: internal pages and published blog posts only.');
