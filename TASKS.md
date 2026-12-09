@@ -5,11 +5,11 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 | Phase | State | Next action |
 |---|---|---|
 | 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
-| 2 Frontend performance | Follow-up profiling and implementation in progress | Compare the updated homepage against the deployed PR #34 baseline |
+| 2 Frontend performance | Follow-up implemented and benchmarked. Lighthouse 95+ remains unmet | Review PR #35, obtain university media clearance and collect RUM |
 | 3 Metrics Worker deployment | Local readiness verified. Production blocked | Confirm token scope, rate-limit namespace IDs and quota, then authorize manual workflow dispatch |
 | 4 Database efficiency | Corrections passed local SQLite and Wrangler D1/KV | Run production read-only inventory and verify backups before authorizing Worker rollout |
 | 5 Cloudflare edge | Free entitlements, public headers and local CSP audit complete | Verify plan, quotas, RUM, WAF and TLS settings through the dashboard |
-| 6 Finalization | PR #34 merged, live portfolio verified | Prepare and verify a single follow-up PR for the additional implementation |
+| 6 Finalization | PR #34 merged and live portfolio verified. PR #35 open for review | Review the follow-up and authorize any additional release |
 
 ## Agent workflow
 

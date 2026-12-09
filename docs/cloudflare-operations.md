@@ -25,7 +25,7 @@ Read-only smoke test after deployment:
 ```bash
 curl -fsS -H 'Origin: https://portfolio.nabilrn.space' https://portfolio-metrics-api.nabilrizkinavisa.workers.dev/analytics/summary
 curl -i -X OPTIONS -H 'Origin: https://portfolio.nabilrn.space' -H 'Access-Control-Request-Method: POST' https://portfolio-metrics-api.nabilrizkinavisa.workers.dev/analytics/view
-curl -i -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: application/json' -d '{}' https://portfolio-metrics-api.nabilrizkinavisa.workers.dev/analytics/view
+curl -i -X OPTIONS -H 'Origin: https://invalid.example' -H 'Access-Control-Request-Method: POST' https://portfolio-metrics-api.nabilrizkinavisa.workers.dev/analytics/view
 ```
 
 Expect 200 with 24 hourly buckets, 204, and 403, respectively. Only perform a live article like/unlike after explicit authorization to change production engagement data. Otherwise, use the read-only checks above. Never stress-test the production API.
