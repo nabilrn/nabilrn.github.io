@@ -1,13 +1,17 @@
 {
-  // The metrics API is a separate deployment under worker/wrangler.toml.
   "name": "portfolio-web",
   "compatibility_date": "2026-12-09",
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "portfolio.nabilrn.space",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   }
-  // After workers.dev verification, add the production Custom Domain route:
-  // ,"routes": [{ "pattern": "portfolio.nabilrn.space", "custom_domain": true }]
 }

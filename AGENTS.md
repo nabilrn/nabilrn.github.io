@@ -11,7 +11,9 @@ Astro + TypeScript portfolio. Keep changes native to the existing stack and pres
 - `src/content/blog/` — Markdown blog content.
 - `src/data/siteContent.ts` — single-language site copy and schema metadata.
 - `src/data/projects.ts` — project data.
-- `worker/` — engagement metrics backend.
+- `worker/` — engagement metrics backend (independent Worker and D1).
+- `wrangler.jsonc` — production frontend Worker and custom domain.
+- `.github/workflows/ci.yml` — quality checks, daily profile refresh, frontend deployment and live smoke tests.
 
 ## Skills
 
@@ -28,7 +30,9 @@ Use only when relevant:
 - Prefer semantic design tokens over one-off colors.
 - Keep keyboard focus and `prefers-reduced-motion` behavior intact.
 - For risky visual changes, use a temporary branch-local fixture and remove it before merge; do not add permanent public dev routes.
-- Run `pnpm check` and `pnpm build` before completion.
+- Run `pnpm check`, `pnpm build` and `node scripts/verify-cloudflare-assets.mjs` before completion.
+- Keep the frontend static. Do not reintroduce a container, tunnel or VPS dependency.
+- Preserve the production custom domain and keep frontend deployment separate from the metrics Worker.
 
 ## Commands
 

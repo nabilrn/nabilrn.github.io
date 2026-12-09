@@ -1,6 +1,6 @@
 # Nabil Rizki Navisa — Portfolio
 
-Personal portfolio and blog built with Astro and deployed as a static site.
+Personal portfolio and blog built with Astro and served at [portfolio.nabilrn.space](https://portfolio.nabilrn.space) using Cloudflare Workers Static Assets.
 
 ## What is in this repository
 
@@ -188,49 +188,57 @@ For the current production cutover procedure, see [`worker/D1_SETUP.md`](worker/
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes and pull requests to `main`:
+`.github/workflows/ci.yml` runs on pushes and pull requests to `main`, daily at 07:10 WIB, and on manual dispatch:
 
 1. frozen pnpm install
 2. Astro check
-3. production build and homepage Dino integration check
-4. Astro preview smoke test
-5. accessibility audit against the generated sitemap
+3. contribution data regression tests
+4. production build and homepage Dino integration check
+5. Cloudflare static asset validation
+6. Astro preview smoke test
+7. accessibility audit against the generated sitemap
 
 The sitemap covers the public portfolio and blog routes, so both remain part of the accessibility gate.
 
 ## Serverless frontend deployment
 
-The root `wrangler.jsonc` deploys `dist/` as Cloudflare Workers Static Assets using the separate `portfolio-web` Worker. No Astro SSR adapter, container, or VPS is required. Do not use `worker/wrangler.toml` for this deployment.
+Production runs on Cloudflare Workers Static Assets. Root `wrangler.jsonc` deploys the Astro `dist/` directory to the `portfolio-web` Worker and manages its custom domain, `portfolio.nabilrn.space`. Public workers.dev and preview URLs are disabled. No Astro SSR adapter, container, tunnel, or VPS is required for the portfolio.
 
-The Portfolio CI workflow runs on main pushes, pull requests, manual dispatch and daily at 00:10 UTC (07:10 WIB). On production runs it refreshes the GitHub contribution snapshot, checks and builds the site with metrics disabled for accessibility tests, and passes the verified snapshot to the deploy job. The production build restores the existing metrics endpoint, validates the static output, then deploys it directly. No automated commits are made. Pull requests never deploy. Production runs are serialized and superseded revisions are skipped.
+The metrics API is independently deployed using `worker/wrangler.toml`. Its D1 database and legacy KV binding are not part of frontend deployments.
 
-Configure these repository Actions secrets before merging or dispatching the production workflow:
+### CI/CD
 
-- `CLOUDFLARE_API_TOKEN` — Cloudflare token scoped to the target account with Workers Scripts Edit (and any required account read permission). Do not grant D1 or KV permissions for frontend deployment.
-- `CLOUDFLARE_ACCOUNT_ID` — target Cloudflare account ID.
+Main pushes, manual dispatches from main and the daily schedule refresh the GitHub contribution snapshot before the quality checks. The deploy job consumes that snapshot, builds with the production metrics API, validates assets, skips superseded revisions, and publishes via the pinned Wrangler version. After deployment, it checks the production homepage, blog index, sitemap, search index, robots.txt and HTTP 404 handling.
 
-For a one-off local deployment from the repository root:
+Pull requests run quality checks only. Scheduled builds do not create commits.
+
+Repository Actions secrets:
+
+- `CLOUDFLARE_API_TOKEN` — a token scoped to the deployment account and the production zone, with permission to deploy Workers and manage the configured custom domain.
+- `CLOUDFLARE_ACCOUNT_ID` — the deployment account ID.
+
+Do not grant database permissions to the frontend deployment token.
+
+### Manual deployment
+
+From the repository root, authenticated to the intended Cloudflare account:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm check
 pnpm build
 node scripts/verify-cloudflare-assets.mjs
-pnpm dlx wrangler@4 login
-pnpm dlx wrangler@4 deploy --config wrangler.jsonc
+pnpm dlx wrangler@4.172.1 login
+pnpm dlx wrangler@4.172.1 deploy --config wrangler.jsonc
 ```
 
-The asset verifier checks required routes, produces a root `404.html` if necessary, and enforces the Free plan's 25 MiB per-file / 20,000-file limits.
+The asset verifier checks required routes, ensures a root `404.html`, and enforces the Free plan's 25 MiB per-file and 20,000-file limits.
 
-### Domain cutover
+For forks: replace the Worker name and custom domain in root `wrangler.jsonc`, the canonical site URL and related SEO configuration, and the metrics API URL. The owner-specific CI deployment guard intentionally prevents forks from deploying to this portfolio. Configure your own deployment workflow and Cloudflare credentials.
 
-1. Deploy to the temporary workers.dev URL printed by Wrangler; verify the homepage, blog, search, OG images, audio, Dino game, sitemap and a missing URL returning HTTP 404.
-2. The temporary domain is intentionally outside the existing metrics CORS allowlist. Do not enable production metric writes from the preview; verify the API with the canonical origin separately.
-3. Record the existing DNS target for rollback. In the Cloudflare dashboard, attach `portfolio.nabilrn.space` as the frontend Worker's Custom Domain; replace only the conflicting DNS record when ready. Add the matching Custom Domain route to root `wrangler.jsonc` so future deployments preserve it. A token managing this route also needs the appropriate zone Workers Routes permission.
-4. Verify HTTPS, canonical URLs, deep links, and analytics/engagement on the production domain. Run the workflow manually to verify refresh and redeployment.
-5. Only after these checks, retire the old MyPaaS project and remove its obsolete GitHub secrets. Audit other workloads and back up the VPS before cancelling it.
+### Rollback
 
-Rollback: restore the previous DNS target and remove the frontend Worker's Custom Domain while the old origin remains available. The metrics Worker, D1 and legacy KV are independent and must not be deleted.
+Use the frontend Worker's previous deployment in the Cloudflare dashboard if a release regresses. Keep its custom domain attached. The metrics Worker and D1 are independent and must not be deleted or rolled back as part of a frontend rollback.
 
 ## Use, fork, and remix
 
