@@ -60,7 +60,7 @@ The portfolio can run without the metrics backend. During local development, met
 - `/404/` — custom not-found page
 - `/sitemap.xml` — custom sitemap
 
-Projects remain available in the portfolio-wide search using metadata from `src/data/projects.ts`. The homepage features a local arcade; there is no standalone `/projects/` route or project screenshot gallery.
+Global search indexes internal pages and published blog posts only. The homepage features a local arcade; there is no standalone `/projects/` route or project screenshot gallery.
 
 ## Blog content
 

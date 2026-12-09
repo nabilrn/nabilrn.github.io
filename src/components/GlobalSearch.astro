@@ -12,7 +12,7 @@
           type="search"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Search pages, projects, blog..."
+          placeholder="Search pages and blog..."
           role="combobox"
           aria-autocomplete="list"
           aria-expanded="false"
@@ -24,7 +24,7 @@
     </div>
 
     <div class="global-search-meta" aria-live="polite" data-global-search-status>
-      Type to search public portfolio content.
+      Type to search pages and blog posts.
     </div>
 
     <div
@@ -37,7 +37,7 @@
 
     <footer class="global-search-footer" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-      <span><kbd>Enter</kbd> open / visit</span>
+      <span><kbd>Enter</kbd> open</span>
       <span><kbd>Esc</kbd> close</span>
     </footer>
   </div>
@@ -63,15 +63,13 @@
     results instanceof HTMLElement &&
     status instanceof HTMLElement
   ) {
-    const kindOrder: SearchKind[] = ['page', 'project', 'blog'];
+    const kindOrder: SearchKind[] = ['page', 'blog'];
     const groupTitles: Record<SearchKind, string> = {
       page: 'Pages',
-      project: 'Projects',
       blog: 'Blog',
     };
     const actionLabels: Record<SearchKind, string> = {
       page: 'open',
-      project: 'visit',
       blog: 'read',
     };
 
@@ -101,7 +99,7 @@
           if (!response.ok) throw new Error(`Search index request failed: ${response.status}`);
           const payload = await response.json() as SearchIndexPayload;
           if (!Array.isArray(payload.entries)) throw new Error('Search index payload is invalid.');
-          entries = payload.entries;
+          entries = payload.entries.filter((entry) => kindOrder.includes(entry.kind));
           return entries;
         })
         .finally(() => {
@@ -140,10 +138,6 @@
       link.dataset.kind = entry.kind;
       link.setAttribute('role', 'option');
       link.setAttribute('aria-selected', 'false');
-      if (entry.external) {
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-      }
 
       const copy = document.createElement('span');
       copy.className = 'global-search-result-copy';
@@ -227,7 +221,7 @@
 
       setStatus(trimmed
         ? `${selected.length} result${selected.length === 1 ? '' : 's'} shown.`
-        : 'Quick access to pages, projects, and recent writing.');
+        : 'Quick access to pages and recent writing.');
       updateActive(0);
     };
 
@@ -237,7 +231,7 @@
       input.value = '';
       results.replaceChildren();
       resultNodes = [];
-      setStatus(entries ? 'Quick access to portfolio content.' : 'Loading search index…');
+      setStatus(entries ? 'Quick access to pages and blog posts.' : 'Loading search index…');
       requestAnimationFrame(() => input.focus());
 
       try {

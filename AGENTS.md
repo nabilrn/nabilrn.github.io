@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Astro + TypeScript portfolio. Keep changes native to the existing stack and preserve SEO, theme behavior, search, projects, blog, and accessibility.
+Astro + TypeScript portfolio. Keep changes native to the existing stack and preserve SEO, theme behavior, search, blog, and accessibility.
 
 ## Key paths
 
@@ -10,7 +10,7 @@ Astro + TypeScript portfolio. Keep changes native to the existing stack and pres
 - `src/pages/blog/[slug].astro` — static blog article route.
 - `src/content/blog/` — Markdown blog content.
 - `src/data/siteContent.ts` — single-language site copy and schema metadata.
-- `src/data/projects.ts` — project data.
+- `src/pages/search-index.json.ts` — internal page and published blog search index.
 - `worker/` — engagement metrics backend (independent Worker and D1).
 - `wrangler.jsonc` — production frontend Worker and custom domain.
 - `.github/workflows/ci.yml` — quality checks, daily profile refresh, frontend deployment and live smoke tests.
