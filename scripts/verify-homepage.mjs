@@ -37,3 +37,14 @@ for (const entry of searchIndex.entries) {
 }
 assert.match(homepage, /placeholder="Search pages and blog\.\.\."/i, 'Search dialog copy must describe supported content');
 console.log('Search verified: internal pages and published blog posts only.');
+
+const beaconSource = 'https://static.cloudflareinsights.com/beacon.min.js';
+const expectedBeaconToken = 'ad51e9a46d3546f8826e8bef1f015fe1';
+for (const entry of searchIndex.entries) {
+    const htmlPath = entry.href === '/' ? 'index.html' : entry.href.replace(/^\//, '').replace(/\/?$/, '/') + 'index.html';
+    const html = await readFile(new URL('../dist/' + htmlPath, import.meta.url), 'utf8');
+    const beacons = [...html.matchAll(/<script\b[^>]*\bdata-cf-beacon\s*=[^>]*>/gi)];
+    assert.equal(beacons.length, 1, 'Expected exactly one analytics beacon: ' + entry.href);
+    assert.ok(beacons[0][0].includes(beaconSource) && beacons[0][0].includes(expectedBeaconToken), 'Incorrect analytics beacon: ' + entry.href);
+}
+console.log('Cloudflare Web Analytics verified on all indexed pages.');
