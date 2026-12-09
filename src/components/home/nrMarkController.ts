@@ -12,8 +12,6 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 	const button = root.querySelector<HTMLButtonElement>('[data-nr-button]');
 	const gradient = root.querySelector<SVGRadialGradientElement>('[data-nr-gradient]');
 	const top = root.querySelector<SVGGElement>('[data-nr-top]');
-	const walls = Array.from(root.querySelectorAll<SVGPathElement>('[data-nr-wall]'));
-	const connectors = Array.from(root.querySelectorAll<SVGPathElement>('[data-nr-connector]'));
 	const bottomStroke = root.querySelector<SVGPathElement>('#nr-bottom-stroke');
 
 	if (!button || !gradient || !top || !bottomStroke) {
@@ -50,6 +48,15 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 	const fixed = (value: number) => value.toFixed(3);
 	const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 	const bgmPlaying = () => document.documentElement.dataset.bgmState === 'playing';
+	const walls = Array.from(root.querySelectorAll<SVGPathElement>('[data-nr-wall]'), (path) => {
+		const { ax, ay, bx, by } = path.dataset;
+		return { path, ax: Number(ax), ay: Number(ay), bx: Number(bx), by: Number(by) };
+	}).filter(({ ax, ay, bx, by }) => [ax, ay, bx, by].every(Number.isFinite));
+	const connectors = Array.from(root.querySelectorAll<SVGPathElement>('[data-nr-connector]'), (path) => {
+		const { x, y } = path.dataset;
+		return { path, x: Number(x), y: Number(y) };
+	}).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+	let paintedShift: number | undefined;
 
 	type BottomPoint = { x: number; y: number };
 	type BottomLine = { a: BottomPoint; b: BottomPoint };
@@ -89,20 +96,14 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 	};
 
 	const applyShift = (nextShift: number) => {
+		if (paintedShift === nextShift) return;
+		paintedShift = nextShift;
 		top.style.transform = `translateY(${nextShift.toFixed(3)}px)`;
-		walls.forEach((wall) => {
-			const ax = Number(wall.dataset.ax);
-			const ay = Number(wall.dataset.ay);
-			const bx = Number(wall.dataset.bx);
-			const by = Number(wall.dataset.by);
-			if (![ax, ay, bx, by].every(Number.isFinite)) return;
-			wall.setAttribute('d', `M ${fixed(ax)} ${fixed(ay + nextShift)} L ${fixed(bx)} ${fixed(by + nextShift)} L ${fixed(bx)} ${fixed(by + depth)} L ${fixed(ax)} ${fixed(ay + depth)} Z`);
+		walls.forEach(({ path, ax, ay, bx, by }) => {
+			path.setAttribute('d', `M ${fixed(ax)} ${fixed(ay + nextShift)} L ${fixed(bx)} ${fixed(by + nextShift)} L ${fixed(bx)} ${fixed(by + depth)} L ${fixed(ax)} ${fixed(ay + depth)} Z`);
 		});
-		connectors.forEach((connector) => {
-			const x = Number(connector.dataset.x);
-			const y = Number(connector.dataset.y);
-			if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-			connector.setAttribute('d', `M ${fixed(x)} ${fixed(y + nextShift)} L ${fixed(x)} ${fixed(y + depth)}`);
+		connectors.forEach(({ path, x, y }) => {
+			path.setAttribute('d', `M ${fixed(x)} ${fixed(y + nextShift)} L ${fixed(x)} ${fixed(y + depth)}`);
 		});
 		updateBottomStroke(nextShift);
 	};
@@ -143,7 +144,7 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 			settleShift();
 			return;
 		}
-		if (!shiftRaf) shiftRaf = requestAnimationFrame(springShift);
+		if (!shiftRaf && shift !== shiftTarget) shiftRaf = requestAnimationFrame(springShift);
 	};
 
 	const restingShift = () => (bgmPlaying() ? latchDistance : 0);

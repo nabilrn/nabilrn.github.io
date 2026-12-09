@@ -183,7 +183,6 @@ try {
 
     .portfolio-board {
         position: relative;
-        display: grid;
         min-width: 0;
         min-height: 0;
         padding: 0;
@@ -196,9 +195,6 @@ try {
     .bottom-layout {
         min-width: 0;
         min-height: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1.618034fr) minmax(0, 1fr);
-        gap: 0;
     }
 
     .top-layout {
@@ -590,11 +586,16 @@ try {
         }
 
         .portfolio-board {
+            display: grid;
             grid-template-rows: minmax(0, 1.618034fr) minmax(0, 1fr);
         }
 
         .top-layout,
-        .bottom-layout,
+        .bottom-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.618034fr) minmax(0, 1fr);
+        }
+
         .identity-board,
         .nr-region,
         .index-region {
@@ -636,13 +637,7 @@ try {
         }
 
         .portfolio-board {
-            grid-template-rows: auto auto;
             border-top: var(--minor-stroke) solid var(--sheet-line);
-        }
-
-        .top-layout,
-        .bottom-layout {
-            grid-template-columns: 1fr;
         }
 
         .top-layout {
