@@ -5,7 +5,7 @@ Personal portfolio and blog built with Astro and served at [portfolio.nabilrn.sp
 ## What is in this repository
 
 - Bento-style portfolio homepage
-- Local arcade with Dino, Snake, and Pong
+- Local Chrome Dino arcade
 - English portfolio and Markdown blog
 - Client-side internal navigation with Astro `ClientRouter`
 - Portfolio-wide Ctrl/Cmd+K search

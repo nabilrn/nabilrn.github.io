@@ -52,6 +52,8 @@
         this.inverted = false;
         this.invertTimer = 0;
         this.resizeFrameId_ = null;
+        this.idleBlinkTimer_ = null;
+        this.idleEyesClosed_ = false;
 
         this.playCount = 0;
 
@@ -104,6 +106,7 @@
     var reduceMotion = motionPreference.matches;
     motionPreference.addEventListener('change', function (event) {
         reduceMotion = event.matches;
+        if (Runner.instance_) Runner.instance_.syncIdleBlink();
     });
 
     /**
@@ -297,21 +300,10 @@
          * definition.
          */
         loadImages: function () {
-            if (IS_HIDPI) {
-                Runner.imageSprite = document.getElementById('offline-resources-2x');
-                this.spriteDef = Runner.spriteDefinition.HDPI;
-            } else {
-                Runner.imageSprite = document.getElementById('offline-resources-1x');
-                this.spriteDef = Runner.spriteDefinition.LDPI;
-            }
-
-            if (Runner.imageSprite.complete) {
-                this.init();
-            } else {
-                // If the images are not yet loaded, add a listener.
-                Runner.imageSprite.addEventListener(Runner.events.LOAD,
-                    this.init.bind(this));
-            }
+            this.spriteDef = IS_HIDPI ? Runner.spriteDefinition.HDPI : Runner.spriteDefinition.LDPI;
+            Runner.imageSprite = new Image();
+            Runner.imageSprite.addEventListener('load', () => this.init(), { once: true });
+            Runner.imageSprite.src = IS_HIDPI ? 'sprite-2x.png' : 'sprite-1x.png';
         },
 
         /**
@@ -399,7 +391,7 @@
             }
 
             this.startListening();
-            this.update();
+            this.syncIdleBlink();
 
             window.addEventListener(Runner.events.RESIZE, () => {
                 if (this.resizeFrameId_ !== null) return;
@@ -439,7 +431,11 @@
                 this.distanceMeter.calcXPos(this.dimensions.WIDTH);
                 this.clearCanvas();
                 this.horizon.update(0, 0, true);
-                this.tRex.update(0);
+                if (this.tRex.status === Trex.status.WAITING) {
+                    this.tRex.draw(Trex.animFrames.WAITING.frames[Number(this.idleEyesClosed_)], 0);
+                } else {
+                    this.tRex.update(0);
+                }
 
                 // Outer container and distance meter.
                 if (this.playing || this.crashed || this.paused) {
@@ -474,6 +470,37 @@
         clearCanvas: function () {
             this.canvasCtx.clearRect(0, 0, this.dimensions.WIDTH,
                 this.dimensions.HEIGHT);
+        },
+
+        // The idle scene only changes when the eyes close or open.
+        syncIdleBlink: function () {
+            if (!this.tRex) return;
+            if (this.playing || this.paused || this.activated || document.hidden || reduceMotion) {
+                this.cancelIdleBlink();
+                return;
+            }
+            if (this.idleBlinkTimer_ !== null || this.tRex.blinkCount >= Runner.config.MAX_BLINK_COUNT) return;
+
+            this.idleBlinkTimer_ = setTimeout(() => {
+                this.idleEyesClosed_ = true;
+                this.tRex.draw(Trex.animFrames.WAITING.frames[1], 0);
+                this.idleBlinkTimer_ = setTimeout(() => {
+                    this.idleBlinkTimer_ = null;
+                    this.idleEyesClosed_ = false;
+                    this.tRex.draw(Trex.animFrames.WAITING.frames[0], 0);
+                    this.tRex.blinkCount++;
+                    this.syncIdleBlink();
+                }, Trex.animFrames.WAITING.msPerFrame);
+            }, Math.random() * Trex.BLINK_TIMING);
+        },
+
+        cancelIdleBlink: function () {
+            clearTimeout(this.idleBlinkTimer_);
+            this.idleBlinkTimer_ = null;
+            if (this.idleEyesClosed_) {
+                this.idleEyesClosed_ = false;
+                this.tRex.draw(Trex.animFrames.WAITING.frames[0], 0);
+            }
         },
 
         /**
@@ -554,8 +581,7 @@
                 }
             }
 
-            if (this.playing || (!this.activated &&
-                !reduceMotion && this.tRex.blinkCount < Runner.config.MAX_BLINK_COUNT)) {
+            if (this.playing) {
                 this.tRex.update(deltaTime);
                 this.scheduleNextUpdate();
             }
@@ -623,9 +649,16 @@
                 runner.onKeyUp(pointerKey(e, 'keyup'));
             });
             arena.addEventListener('pointercancel', function () { held = false; if (runner.playing) runner.stop(); });
-            document.addEventListener('visibilitychange', function () { if (document.hidden && runner.playing) runner.stop(); });
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden && runner.playing) runner.stop();
+                runner.syncIdleBlink();
+            });
             window.addEventListener('blur', function () { held = false; if (runner.playing) runner.stop(); });
-            window.addEventListener('pagehide', function () { if (runner.playing) runner.stop(); });
+            window.addEventListener('pagehide', function () {
+                if (runner.playing) runner.stop();
+                runner.cancelIdleBlink();
+            });
+            window.addEventListener('pageshow', () => runner.syncIdleBlink());
         },
 
         /**
@@ -642,6 +675,7 @@
                 if (!this.crashed && (Runner.keycodes.JUMP[e.keyCode] ||
                     e.type == Runner.events.TOUCHSTART)) {
                     if (!this.playing) {
+                        this.cancelIdleBlink();
                         cancelAnimationFrame(this.raqId);
                         this.raqId = 0;
                         this.updatePending = false;
@@ -788,6 +822,7 @@
 
         play: function () {
             if (!this.crashed) {
+                this.cancelIdleBlink();
                 this.playing = true;
                 this.paused = false;
                 document.body.classList.remove('game-paused');
@@ -1510,9 +1545,7 @@
         this.groundYPos = 0;
         this.currentFrame = 0;
         this.currentAnimFrames = [];
-        this.blinkDelay = 0;
         this.blinkCount = 0;
-        this.animStartTime = 0;
         this.timer = 0;
         this.msPerFrame = 1000 / FPS;
         this.config = Trex.config;
@@ -1596,7 +1629,7 @@
      */
     Trex.animFrames = {
         WAITING: {
-            frames: [44, 0],
+            frames: [0, 44],
             msPerFrame: 1000 / 3
         },
         RUNNING: {
@@ -1629,7 +1662,6 @@
             this.yPos = this.groundYPos;
             this.minJumpHeight = this.groundYPos - this.config.MIN_JUMP_HEIGHT;
 
-            this.draw(0, 0);
             this.update(0, Trex.status.WAITING);
         },
 
@@ -1657,10 +1689,6 @@
                 this.msPerFrame = Trex.animFrames[opt_status].msPerFrame;
                 this.currentAnimFrames = Trex.animFrames[opt_status].frames;
 
-                if (opt_status == Trex.status.WAITING) {
-                    this.animStartTime = getTimeStamp();
-                    this.setBlinkDelay();
-                }
             }
 
             // Game intro animation, T-rex moves in from the left.
@@ -1669,11 +1697,7 @@
                     this.config.INTRO_DURATION) * deltaTime);
             }
 
-            if (this.status == Trex.status.WAITING) {
-                this.blink(getTimeStamp());
-            } else {
-                this.draw(this.currentAnimFrames[this.currentFrame], 0);
-            }
+            this.draw(this.currentAnimFrames[this.currentFrame], 0);
 
             // Update the frame position.
             if (this.timer >= this.msPerFrame) {
@@ -1728,32 +1752,6 @@
                     sourceWidth, sourceHeight,
                     this.xPos, this.yPos,
                     this.config.WIDTH, this.config.HEIGHT);
-            }
-        },
-
-        /**
-         * Sets a random time for the blink to happen.
-         */
-        setBlinkDelay: function () {
-            this.blinkDelay = Math.ceil(Math.random() * Trex.BLINK_TIMING);
-        },
-
-        /**
-         * Make t-rex blink at random intervals.
-         * @param {number} time Current time in milliseconds.
-         */
-        blink: function (time) {
-            var deltaTime = time - this.animStartTime;
-
-            if (deltaTime >= this.blinkDelay) {
-                this.draw(this.currentAnimFrames[this.currentFrame], 0);
-
-                if (this.currentFrame == 1) {
-                    // Set new random delay to blink.
-                    this.setBlinkDelay();
-                    this.animStartTime = time;
-                    this.blinkCount++;
-                }
             }
         },
 
