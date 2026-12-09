@@ -133,3 +133,32 @@ The rectorate photo was LCP in the desktop runs. The local avatar remained LCP o
 - Kept the changes on [PR #37](https://github.com/nabilrn/nabilrn.github.io/pull/37) and used its prior head `0cecbc4` as the arcade benchmark baseline. The build removes the game selector and switching code along with eight Snake and Pong files totaling 21,211 bytes. The Dino heading, source link, frame, card dimensions and stable instruction and control slots are retained.
 - The embedded game preloads and requests one sprite sheet for the current display density. Desktop and mobile browser traces selected the 1× and 2× sheets respectively. Idle blinking is driven by timers for closing and opening the eyes, with the animation-frame loop reserved for active play. Reduced motion, tab visibility and navigation still govern idle work.
 - Native iframe lazy loading was tested at 390 px wide and heights of 430, 540, 640 and 844 px. Chromium requested the game before scroll in all of those tests. The iframe keeps its eager source so the visible game remains immediately available. These changes keep the responsive education photo scheduling from the earlier PR commits.
+- At 1440×940, 390×844, 390×640 and 320×720, the Dino iframe made five initial requests instead of six and scheduled zero animation-frame callbacks during a 3.8-second idle window, compared with 204–218 before. Blinking still occurred. The arena and iframe geometry matched, with zero frame layout-shift entries through idle, play and pause. Keyboard, touch, audio initialization, and theme switching passed. Screenshots of the game matched pixel for pixel at 1440×940, 820×1180, 390×844 and 320×720 in both themes. These checks also covered reduced-motion changes, page hide and restore, and SPA return from the blog.
+
+### Dino-only cold Lighthouse results
+
+Three alternating cold runs per revision and device used Lighthouse 13.7.0 and Chromium 156, the default device presets, local production builds with the engagement API disabled, and the real university and beacon URLs. The comparison uses the prior PR head and Dino-only commit `7355cba`. Values are medians.
+
+| Metric | Desktop before | Desktop Dino only | Mobile before | Mobile Dino only |
+|---|---:|---:|---:|---:|
+| Performance score | 69 | 66 | 70 | 70 |
+| LCP | 1.29 s | 1.29 s | 2.07 s | 2.08 s |
+| Homepage CLS | 0.00018 | 0.00018 | 0.00000 | 0.00062 |
+| Total blocking time | 724 ms | 721 ms | 2,571 ms | 2,714 ms |
+| Main-thread work attributed to Dino runner | 213 ms | 71 ms | 795 ms | 94 ms |
+| Style and layout | 2,004 ms | 3,388 ms | 5,888 ms | 6,236 ms |
+
+The Dino work reduction did not translate into a homepage score gain. Style and layout remained the largest measured main-thread category, while LCP was nearly unchanged. In the three candidate mobile traces, raw layout events accounted for 1,100–1,619 ms per run and image decode events for 27–37 ms. Lab LCP and CLS met their numeric targets. The Lighthouse 95+ goal remains open. Field LCP, CLS and INP require production RUM after an approved release.
+
+### Dino-only cold and warm Chromium results
+
+Three cold and warm pairs per device used the same 450 ms campus image fixture, viewport sizes, network and CPU settings as the earlier cold and warm browser measurements. Each pair used a fresh browser context followed by a repeat navigation in that context. The benchmark used unchanged external asset bytes and blocked the beacon for repeatability.
+
+| Median LCP | Before cold | Dino only cold | Before warm | Dino only warm |
+|---|---:|---:|---:|---:|
+| Desktop campus photo | 2.42 s | 2.32 s | 1.24 s | 1.23 s |
+| Mobile avatar | 1.36 s | 1.22 s | 0.61 s | 0.93 s |
+
+The photo hit the browser cache in all 12 warm runs. Desktop used four fonts and mobile two in each run. Mobile warm candidate LCP ranged from 0.63 to 3.76 seconds, so the warm median difference needs more samples to interpret. These are synthetic results.
+
+The site build, Cloudflare asset verification, Astro checks, 16 Node regression tests and the GitHub accessibility audit passed. The build contains 106 static assets. The pull request is the review checkpoint.
