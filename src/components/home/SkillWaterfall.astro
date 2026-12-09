@@ -14,8 +14,6 @@ type SkillTrack = {
     items: SkillItem[];
 };
 
-const SIMPLE_ICONS_COMMIT = '7f18aaa676087b8240b6f4ff58a6720be282da59';
-const LOBE_ICONS_COMMIT = 'c450bacad7a78b13470ab78da2d4d034cbb0c880';
 // Repeat enough complete sequences to fill tall desktop panels while keeping
 // every loop offset equal to exactly one sequence (not half the whole track).
 const REPEAT_COUNT = 8;
@@ -24,9 +22,9 @@ const TARGET_SPEED = 14;
 const ICON_PITCH = 42;
 
 const simpleIconUrl = (slug: string) =>
-    `https://cdn.jsdelivr.net/gh/simple-icons/simple-icons@${SIMPLE_ICONS_COMMIT}/icons/${slug}.svg`;
+    `/icons/simple-icons/${slug}.svg`;
 const lobeIconUrl = (slug: string, color = false) =>
-    `https://cdn.jsdelivr.net/gh/lobehub/lobe-icons@${LOBE_ICONS_COMMIT}/packages/static-svg/icons/${slug}${color ? '-color' : ''}.svg`;
+    `/icons/lobe-icons/${slug}${color ? '-color' : ''}.svg`;
 
 const tracks: SkillTrack[] = [
     {
@@ -297,56 +295,52 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
 </style>
 
 <script>
-    let skillBlurHandler: (() => void) | null = null;
+    let skillEvents: AbortController | null = null;
 
     const cleanupSkillWaterfall = () => {
-        if (skillBlurHandler) window.removeEventListener('blur', skillBlurHandler);
-        skillBlurHandler = null;
+        skillEvents?.abort();
+        skillEvents = null;
         document.querySelector('.skill-floating-tooltip')?.remove();
     };
 
     const initSkillWaterfall = () => {
         cleanupSkillWaterfall();
 
-        const tooltipClass = 'skill-floating-tooltip';
-        const items = document.querySelectorAll<HTMLElement>('[data-skill-label]');
-        if (!items.length) return;
+        const waterfall = document.querySelector('.skill-waterfall');
+        if (!waterfall) return;
 
         const tooltip = document.createElement('div');
-        tooltip.className = tooltipClass;
+        tooltip.className = 'skill-floating-tooltip';
         tooltip.setAttribute('role', 'tooltip');
         document.body.appendChild(tooltip);
 
+        skillEvents = new AbortController();
+        const { signal } = skillEvents;
         const hideTooltip = () => tooltip.classList.remove('is-visible');
 
-        items.forEach((item) => {
-            if (item.dataset.tooltipReady === 'true') return;
-            item.dataset.tooltipReady = 'true';
+        // Capture non-bubbling pointer events and react only to the item itself.
+        // Entering or leaving a nested icon layer should not toggle the tooltip.
+        waterfall.addEventListener('pointerenter', ({ target }) => {
+            if (!(target instanceof HTMLElement) || !target.dataset.skillLabel) return;
 
-            item.addEventListener('pointerenter', () => {
-                const label = item.dataset.skillLabel;
-                if (!label) return;
+            tooltip.textContent = target.dataset.skillLabel;
+            tooltip.style.left = '0px';
+            tooltip.style.top = '0px';
+            tooltip.classList.add('is-visible');
 
-                tooltip.textContent = label;
-                tooltip.style.left = '0px';
-                tooltip.style.top = '0px';
-                tooltip.classList.add('is-visible');
+            const rect = target.getBoundingClientRect();
+            const tooltipRect = tooltip.getBoundingClientRect();
+            const half = tooltipRect.width / 2;
+            const left = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, rect.left + rect.width / 2));
+            const top = Math.max(tooltipRect.height + 12, rect.top);
 
-                const rect = item.getBoundingClientRect();
-                const tooltipRect = tooltip.getBoundingClientRect();
-                const half = tooltipRect.width / 2;
-                const left = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, rect.left + rect.width / 2));
-                const top = Math.max(tooltipRect.height + 12, rect.top);
-
-                tooltip.style.left = `${left}px`;
-                tooltip.style.top = `${top}px`;
-            });
-
-            item.addEventListener('pointerleave', hideTooltip);
-        });
-
-        skillBlurHandler = hideTooltip;
-        window.addEventListener('blur', hideTooltip);
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
+        }, { capture: true, signal });
+        waterfall.addEventListener('pointerleave', ({ target }) => {
+            if (target instanceof HTMLElement && target.dataset.skillLabel) hideTooltip();
+        }, { capture: true, signal });
+        window.addEventListener('blur', hideTooltip, { signal });
     };
 
     document.addEventListener('astro:page-load', initSkillWaterfall);

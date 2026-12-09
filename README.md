@@ -185,6 +185,7 @@ Never commit Cloudflare API tokens or other credentials. Account IDs, D1 databas
 Metrics Worker deployment is intentionally manual; GitHub Actions publishes only the separate frontend Worker.
 
 For the current production cutover procedure, see [`worker/D1_SETUP.md`](worker/D1_SETUP.md).
+See the [Cloudflare operations runbook](docs/cloudflare-operations.md) for Free-tier limits, local database audit results and the independent Worker release checks.
 
 ## CI
 
@@ -232,7 +233,7 @@ pnpm dlx wrangler@4.172.1 login
 pnpm dlx wrangler@4.172.1 deploy --config wrangler.jsonc
 ```
 
-The asset verifier checks required routes, ensures a root `404.html`, and enforces the Free plan's 25 MiB per-file and 20,000-file limits.
+The asset verifier checks required routes, ensures a root `404.html` and enforces the Free plan's 25 MiB per-file and 20,000-file limits. It also verifies local waterfall icon references, hashes and notices against the [pinned asset manifest](docs/skill-icon-sources.json). The [optimization plan](docs/optimization-plan.md) records the browser and performance verification.
 
 For forks: replace the Worker name and custom domain in root `wrangler.jsonc`, the canonical site URL and related SEO configuration, and the metrics API URL. The owner-specific CI deployment guard intentionally prevents forks from deploying to this portfolio. Configure your own deployment workflow and Cloudflare credentials.
 

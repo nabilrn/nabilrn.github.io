@@ -15,6 +15,10 @@ Astro + TypeScript portfolio. Keep changes native to the existing stack and pres
 - `wrangler.jsonc` — production frontend Worker and custom domain.
 - `.github/workflows/ci.yml` — quality checks, daily profile refresh, frontend deployment and live smoke tests.
 
+## Active optimization plan
+
+Read `TASKS.md`, `PROGRESS.md`, `docs/optimization-plan.md` and `docs/cloudflare-operations.md` before continuing the optimization initiative. `docs/codex-handoff.md` contains the execution brief. Treat unverified production actions and data deletion as blocked until explicitly authorized.
+
 ## Skills
 
 Use only when relevant:

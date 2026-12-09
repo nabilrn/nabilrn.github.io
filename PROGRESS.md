@@ -1,0 +1,71 @@
+# Progress — portfolio optimization
+
+## 2026-12-09 — baseline checkpoint
+
+Main baseline: `387227f74ddb946ac9d893e8c58b55a669b7a0d1`.
+- [x] Serverless frontend deployed; custom domain and production HTTP checks verified.
+- [x] Repository cleanup and removal of project search entries merged.
+- [x] Static security/cache headers deployed and verified: [production CI](https://github.com/nabilrn/nabilrn.github.io/actions/runs/48283180192).
+- [x] Metrics Worker hardening merged; regression tests and Wrangler dry-run passed.
+- [x] Independent manual Metrics Worker workflow merged.
+- [x] Preliminary asset source audit; pinned SVG sources identified.
+- [ ] Phase 1 implementation not started.
+- [ ] Performance baseline not measured.
+- [ ] Metrics Worker production deployment not verified.
+- [ ] Cloudflare dashboard features not verified.
+- [ ] Production D1/KV reconciliation, query audit and retention not completed.
+
+The [master plan](docs/optimization-plan.md) tracks scope and acceptance criteria. This section preserves the initial baseline.
+
+## 2026-12-09 — Phase 1 asset checkpoint
+
+- Implementation branches from planning commit `7462243` in PR #33, which is based on main `387227f`.
+- Vendored 34 Simple Icons and 13 Lobe SVGs byte-for-byte from the pinned inputs, verified independently against GitHub and jsDelivr. Retained Azure, icon-specific attribution and upstream notices. [Source and integrity manifest](docs/skill-icon-sources.json)
+- Each of the 48 referenced SVGs passed the built-output integrity check. The production build and existing arcade and search checks passed. The HTML is 303,292 bytes versus 335,308 before changes, before compression.
+- Browser inputs include homepage SVG masks, an optimized local avatar, inline/data SVG, self-hosted Inter and JetBrains Mono, same-origin arcade and sprites, and same-origin audio. Blog covers and OG images are local. The two university images are fetched on the homepage. GitHub stars and the metrics Worker are dynamic browser requests. Contribution snapshots and the Duolingo streak use build-time network paths. Social, maps, resume, source and article links navigate only when activated.
+- The two university URLs responded with image media types. The university homepage has a site-level rights metadata tag, and the faculty download and rectorate photo lack asset-specific attribution or permission evidence. Keep the current URLs pending confirmation from the rights holder, including logo usage terms.
+- Next: browser comparison, measured client-side efficiency work and independent Worker checks.
+
+## 2026-12-09 — Phase 2 performance checkpoint
+
+- Chromium requested all 48 icons successfully both times, with 47 jsDelivr image requests moving to the portfolio origin. The homepage trace stayed at 78 requests, with two university image requests as the remaining external presentation assets. Blog index, all four articles and the 404 produced no external presentation requests.
+- Replaced 704 listeners attached to rendered waterfall items with two capture listeners on the waterfall. Removed a duplicate 1,603-byte profile script. The shared home lifecycle still supplies the map and streak links on initial and client-side navigation.
+- Build and asset verification passed. Homepage HTML is 301,761 bytes before compression, down 33,547 bytes from the planning baseline. Existing CSS, media loading behavior and feature timings are preserved.
+- Three Lighthouse runs per device and revision showed a desktop median improvement from 56 to 69 and a mobile median change from 72 to 70. The lab runs varied in how many university image bytes transferred. See the final benchmark notes for timings and caveats.
+
+## 2026-12-09 — Phase 3 Worker readiness checkpoint
+
+- Wrangler 4.172.1 dry run verified D1, read-only legacy KV, canonical origin and the configured 240-read/120-write limiters. Bundle size was 17.59 KiB, or 4.56 KiB gzip.
+- With migration 0001 applied to an isolated local D1 fixture, Wrangler dev verified duplicate article views, repeated explicit likes, unlike, share, canonical-origin preflight, rejected foreign origin, invalid input and a 24-bucket summary. Unit tests independently verified `429` and `Retry-After: 60`.
+- Read-only checks of the existing public runtime returned 200 with 24 buckets and 204 for canonical-origin preflight. The live preflight lacked the new bundle's 600-second preflight cache header. These checks do not verify the new Worker deployment.
+- GitHub's installation returned 403 for secret metadata. The owner needs to confirm the dedicated token and its scope, check namespace ID uniqueness and log allowance in Cloudflare, and authorize the manual deployment. Production write smoke checks require separate authorization.
+
+## 2026-12-09 — Phase 4 database checkpoint
+
+- The local query-plan comparison and both SQLite-backed reproductions are recorded in the [operations runbook](docs/cloudflare-operations.md). The tests track the two known data issues as TODOs and assert the required behavior.
+- Production row counts, D1 usage, history provenance and the retention window require a read-only account audit. Owner sign-off and a verified recovery backup are prerequisites for production reconciliation or retirement of historical storage.
+
+## 2026-12-09 — Phase 5 edge checkpoint
+
+- Verified public Brotli/gzip/identity negotiation, immutable caching and conditional 304 for a fingerprinted asset, plus the existing HTTP/3 advertisement. Published Free allowances and the local report-only CSP findings are in the [operations runbook](docs/cloudflare-operations.md).
+- Existing account settings, RUM data, WAF scope, TLS settings and billing usage require dashboard access. No account settings were changed. Lighthouse served as the Free-compatible synthetic benchmark.
+
+## 2026-12-09 — Phase 6 review checkpoint
+
+- Waterfall crops matched pixel for pixel at 1440×1000, 820×1180 and 390×844, in both themes, and on desktop Codex brand-color hover in each theme. Captures used fixed time, reduced motion, pinned SVG response fixtures for the baseline and blocked university media in both revisions to isolate the visual comparison. Full-page captures had small dynamic frame and text raster differences. Browser interaction checks separately exercised the live local arcade and waterfall behavior.
+- Astro check reported zero errors, warnings or hints. Node 22.23.5 ran the contribution and Worker suites with 12 passing tests and two expected TODO reproductions. Pa11y CI passed all six URLs. The verified feature commits are `30d6c73`, `1d19497` and `5c86b55`.
+- Audited source imports, public assets, vendor notices and declared dependencies. No additional files qualified for removal. Maintained the [benchmark methodology and acceptance results](docs/optimization-plan.md#implementation-evidence).
+- Remaining owner actions are university media reuse clearance, authorized metrics deployment and production smoke, Cloudflare settings and RUM review, and a read-only D1/KV audit before retention or reconciliation. Review the implementation and GitHub checks before authorizing any release.
+
+## Checkpoint template
+
+Date / commit / branch / PR:
+- Completed:
+- Tests and evidence:
+- Remaining:
+- Blockers and owner action:
+- Next safe task:
+
+## 2026-12-09 — PR #34 release review
+
+- Reviewed the implementation and parsed all 48 SVGs to verify their hashes and lack of active or external content. Addressed review findings on benchmark report filenames and authorization for production engagement writes.
