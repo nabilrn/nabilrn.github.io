@@ -167,8 +167,9 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
     .is-down .skill-track { animation-name: waterfall-down; }
 
     .skill-sequence {
-        display: grid;
-        justify-items: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         gap: var(--skill-gap);
         padding-bottom: var(--skill-gap);
     }
@@ -177,8 +178,6 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         position: relative;
         width: var(--skill-size);
         height: var(--skill-size);
-        display: grid;
-        place-items: center;
         color: var(--skill-rest-color, color-mix(in srgb, var(--muted) 80%, transparent));
         cursor: default;
     }
@@ -186,7 +185,9 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
     .skill-item::before,
     .skill-item.has-color-asset::after {
         content: "";
-        grid-area: 1 / 1;
+        position: absolute;
+        inset: 0;
+        margin: auto;
         width: 19px;
         height: 19px;
         display: block;
