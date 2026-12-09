@@ -28,7 +28,7 @@ curl -i -X OPTIONS -H 'Origin: https://portfolio.nabilrn.space' -H 'Access-Contr
 curl -i -X POST -H 'Origin: https://invalid.example' -H 'Content-Type: application/json' -d '{}' https://portfolio-metrics-api.nabilrizkinavisa.workers.dev/analytics/view
 ```
 
-Expect 200 with 24 hourly buckets, 204, and 403, respectively. Test one legitimate article like/unlike manually; never stress-test the production API.
+Expect 200 with 24 hourly buckets, 204, and 403, respectively. Only perform a live article like/unlike after explicit authorization to change production engagement data. Otherwise, use the read-only checks above. Never stress-test the production API.
 
 ## Dashboard-only setup
 - Check **Analytics & Logs → Web Analytics** and **Speed → Observatory** for the portfolio hostname before enabling any beacon. Cloudflare documents automatic Free-plan Observatory RUM with regional exclusions. Confirm whether the existing zone is collecting samples and keep one beacon per page. This is independent of D1 homepage counters. Observatory's published synthetic-test quota table starts at Pro. Local Lighthouse covers the synthetic check without an upgrade.

@@ -141,13 +141,14 @@ In a second terminal:
 
 ```bash
 export CHROME_PATH=/usr/bin/chromium
+revision=$(git rev-parse --short HEAD)
 for device in mobile desktop; do
   preset=()
   if [[ $device == desktop ]]; then preset=(--preset=desktop); fi
   for run in 1 2 3; do
     pnpm dlx lighthouse@13.7.0 http://127.0.0.1:4321/ "${preset[@]}" \
       --only-categories=performance --chrome-flags='--headless --no-sandbox --disable-dev-shm-usage' \
-      --output=json --output-path="$device-$run.json"
+      --output=json --output-path="$revision-$device-$run.json"
   done
 done
 ```
