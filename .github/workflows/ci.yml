@@ -58,6 +58,9 @@ jobs:
       - name: Contribution data regression tests
         run: node --experimental-strip-types --test tests/githubContributions.test.mjs
 
+      - name: Metrics Worker regression tests
+        run: node --experimental-strip-types --test tests/metrics-worker.test.mjs
+
       - name: Production build
         env:
           # Never let CI/preview builds fall back to the live Cloudflare metrics Worker.
@@ -188,3 +191,19 @@ jobs:
           status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output /dev/null --write-out '%{http_code}' "$site/__deployment-smoke-not-found__")"
           test "$status" = 404
           echo "Verified HTTP 404"
+
+      - name: Verify live security and cache headers
+        if: steps.revision.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          site='https://portfolio.nabilrn.space'
+          curl -fsS --retry 3 --retry-all-errors --dump-header /tmp/site-headers --output /dev/null "$site/"
+          grep -qi '^x-content-type-options: nosniff' /tmp/site-headers
+          grep -qi '^x-frame-options: SAMEORIGIN' /tmp/site-headers
+          grep -qi '^referrer-policy: strict-origin-when-cross-origin' /tmp/site-headers
+          asset="$(find dist/_astro -type f -print -quit)"
+          test -n "$asset"
+          curl -fsS --dump-header /tmp/asset-headers --output /dev/null "$site/${asset#dist/}"
+          grep -qi '^cache-control:.*immutable' /tmp/asset-headers
+          echo "Verified production security and immutable asset cache headers"

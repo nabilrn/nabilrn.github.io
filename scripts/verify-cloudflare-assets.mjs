@@ -1,4 +1,4 @@
-import { access, copyFile, readdir, stat } from 'node:fs/promises';
+import { access, copyFile, readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = 'dist';
@@ -15,6 +15,13 @@ try {
 
 for (const path of ['index.html', 'blog/index.html', '404.html', 'sitemap.xml', 'search-index.json']) {
   await access(join(root, path));
+}
+
+const headers = await readFile(join(root, '_headers'), 'utf8');
+if (!headers.includes('X-Content-Type-Options: nosniff') ||
+    !headers.includes('X-Frame-Options: SAMEORIGIN') ||
+    !/\/_astro\/\*\s+Cache-Control: public, max-age=31536000, immutable/.test(headers)) {
+  throw new Error('Cloudflare security/cache headers missing');
 }
 
 let files = 0;

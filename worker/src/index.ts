@@ -17,6 +17,11 @@ interface D1PreparedStatement {
 
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
+}
+
+interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 interface LegacyKVNamespace {
@@ -29,20 +34,11 @@ type ExportedHandler<TEnv> = {
 
 export interface Env {
   DB: D1Database;
+  READ_LIMITER: RateLimiter;
+  WRITE_LIMITER: RateLimiter;
   LEGACY_METRICS?: LegacyKVNamespace;
   ALLOWED_ORIGIN?: string;
 }
-
-type AnalyticsPayload = {
-  path?: string;
-  visitorId?: string;
-};
-
-type EngagementPayload = {
-  action?: string;
-  visitorId?: string;
-  liked?: boolean;
-};
 
 type MetricsRow = {
   views: number;
@@ -75,9 +71,10 @@ type TopPageRow = {
 };
 
 const ROLLING_HOURS = 24;
+const MAX_BODY_BYTES = 4096;
 
 function allowedOrigins(env: Env) {
-  return (env.ALLOWED_ORIGIN ?? '*')
+  return (env.ALLOWED_ORIGIN ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
@@ -85,7 +82,7 @@ function allowedOrigins(env: Env) {
 
 function isAllowedOrigin(request: Request, env: Env) {
   const origin = request.headers.get('Origin');
-  if (!origin) return true;
+  if (!origin) return false;
   const allowed = allowedOrigins(env);
   return allowed.includes('*') || allowed.includes(origin);
 }
@@ -94,18 +91,22 @@ function corsHeaders(request: Request, env: Env, existing?: HeadersInit) {
   const headers = new Headers(existing);
   const origin = request.headers.get('Origin');
   const allowed = allowedOrigins(env);
+  headers.set('Vary', 'Origin');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Cache-Control', 'no-store');
 
   if (allowed.includes('*')) {
     headers.set('Access-Control-Allow-Origin', '*');
   } else if (origin && allowed.includes(origin)) {
     headers.set('Access-Control-Allow-Origin', origin);
-    headers.append('Vary', 'Origin');
-  } else if (!origin && allowed[0]) {
-    headers.set('Access-Control-Allow-Origin', allowed[0]);
+
   }
 
   headers.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   headers.set('Access-Control-Allow-Headers', 'Content-Type');
+  headers.set('Access-Control-Max-Age', '600');
+  headers.set('Access-Control-Expose-Headers', 'Retry-After');
   return headers;
 }
 
@@ -120,11 +121,54 @@ function badRequest(request: Request, env: Env, message: string) {
   return json(request, env, { error: message }, { status: 400 });
 }
 
+class PayloadError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (contentType !== 'application/json') throw new PayloadError('Expected application/json.', 415);
+  const declared = Number(request.headers.get('Content-Length') ?? 0);
+  if (declared > MAX_BODY_BYTES) throw new PayloadError('Payload too large.', 413);
+  if (!request.body) throw new PayloadError('Missing JSON payload.', 400);
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let raw = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new PayloadError('Payload too large.', 413);
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  let value: unknown;
+  try { value = JSON.parse(raw); }
+  catch { throw new PayloadError('Invalid JSON payload.', 400); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new PayloadError('Expected a JSON object.', 400);
+  }
+  return value as Record<string, unknown>;
+}
+
 function extractPostId(url: URL) {
   const parts = url.pathname.split('/').filter(Boolean);
   if (parts.length !== 2 || parts[0] !== 'metrics') return null;
-  const postId = parts[1]?.trim();
-  return postId ? postId.slice(0, 160) : null;
+  let postId: string;
+  try { postId = decodeURIComponent(parts[1] ?? ''); } catch { return null; }
+  return /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$/.test(postId) ? postId : null;
 }
 
 function normalizePath(input?: string) {
@@ -136,10 +180,11 @@ function normalizePath(input?: string) {
   return path.slice(0, 180) || '/';
 }
 
-function normalizeVisitorId(input?: string) {
-  const visitorId = input?.trim();
-  if (!visitorId) return null;
-  return visitorId.slice(0, 128);
+function normalizeVisitorId(input?: unknown) {
+  if (typeof input !== 'string') return null;
+  const visitorId = input.trim();
+  if (!visitorId || visitorId.length > 128) return null;
+  return visitorId;
 }
 
 function utcHourKey(date = new Date()) {
@@ -311,22 +356,20 @@ async function trackSiteView(
 
   const hour = utcHourKey();
 
-  await Promise.all([
+  await db.batch([
     db
       .prepare(`
         INSERT INTO analytics_hourly (hour, path, views)
         VALUES (?1, ?2, 1)
         ON CONFLICT(hour, path) DO UPDATE SET views = analytics_hourly.views + 1
       `)
-      .bind(hour, path)
-      .run(),
+      .bind(hour, path),
     db
       .prepare(`
         INSERT OR IGNORE INTO analytics_hourly_visitors (hour, visitor_id)
         VALUES (?1, ?2)
       `)
-      .bind(hour, visitorId)
-      .run(),
+      .bind(hour, visitorId),
   ]);
 
   return { path };
@@ -462,16 +505,30 @@ async function setLikeState(
   }
 }
 
-export default {
-  async fetch(request, env): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
+      if (!isAllowedOrigin(request, env)) return json(request, env, { error: 'Origin not allowed' }, { status: 403 });
       return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     }
 
     if (request.method === 'POST' && !isAllowedOrigin(request, env)) {
       return json(request, env, { error: 'Origin not allowed' }, { status: 403 });
+    }
+
+    const knownRoute = url.pathname === '/analytics/summary' || url.pathname === '/analytics/view' || extractPostId(url);
+    if (!knownRoute) return json(request, env, { error: 'Not found' }, { status: 404 });
+    if (request.method === 'GET' || request.method === 'POST') {
+      // Anonymous IDs are client-controlled. A generous per-IP limit is a coarse
+      // abuse guard (not identity or a strict global quota); shared NATs can share it.
+      const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      const limiter = request.method === 'POST' ? env.WRITE_LIMITER : env.READ_LIMITER;
+      if (!(await limiter.limit({ key })).success) {
+        return json(request, env, { error: 'Rate limit exceeded' }, {
+          status: 429, headers: { 'Retry-After': '60' },
+        });
+      }
     }
 
     if (url.pathname === '/analytics/summary') {
@@ -486,17 +543,14 @@ export default {
         return json(request, env, { error: 'Method not allowed' }, { status: 405 });
       }
 
-      let payload: AnalyticsPayload = {};
-      try {
-        payload = await request.json();
-      } catch {
-        return badRequest(request, env, 'Invalid JSON payload.');
+      const payload = await readJsonObject(request);
+      if (payload.path !== undefined && (typeof payload.path !== 'string' || payload.path.length > 180)) {
+        return badRequest(request, env, 'Invalid analytics path.');
       }
-
       const visitorId = normalizeVisitorId(payload.visitorId);
       if (!visitorId) return badRequest(request, env, 'Missing visitorId for analytics view.');
 
-      await trackSiteView(env.DB, payload.path, visitorId);
+      await trackSiteView(env.DB, typeof payload.path === 'string' ? payload.path : undefined, visitorId);
       return json(request, env, { ok: true });
     }
 
@@ -512,11 +566,9 @@ export default {
       return json(request, env, { error: 'Method not allowed' }, { status: 405 });
     }
 
-    let payload: EngagementPayload = {};
-    try {
-      payload = await request.json();
-    } catch {
-      return badRequest(request, env, 'Invalid JSON payload.');
+    const payload = await readJsonObject(request);
+    if (payload.liked !== undefined && typeof payload.liked !== 'boolean') {
+      return badRequest(request, env, 'Invalid liked value.');
     }
 
     const visitorId = normalizeVisitorId(payload.visitorId);
@@ -533,7 +585,7 @@ export default {
     if (action === 'like') {
       if (!visitorId) return badRequest(request, env, 'Missing visitorId for like.');
 
-      await setLikeState(env, postId, visitorId, payload.liked);
+      await setLikeState(env, postId, visitorId, typeof payload.liked === 'boolean' ? payload.liked : undefined);
       return json(request, env, await getEngagementState(env, postId, visitorId));
     }
 
@@ -544,5 +596,27 @@ export default {
     }
 
     return badRequest(request, env, 'Unknown action.');
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const start = Date.now();
+    const path = new URL(request.url).pathname;
+    const route = path === '/analytics/summary' || path === '/analytics/view'
+      ? path : path.startsWith('/metrics/') ? '/metrics/:post' : 'other';
+    let response: Response;
+    try {
+      response = await handleRequest(request, env);
+    } catch (error) {
+      if (error instanceof PayloadError) {
+        response = json(request, env, { error: error.message }, { status: error.status });
+      } else {
+        response = json(request, env, { error: 'Internal server error' }, { status: 500 });
+      }
+    }
+    // Do not log raw URLs, client IPs, visitor IDs, request bodies, or DB errors.
+    console.log(JSON.stringify({ event: 'metrics_request', route, method: request.method,
+      status: response.status, durationMs: Date.now() - start }));
+    return response;
   },
 } satisfies ExportedHandler<Env>;
