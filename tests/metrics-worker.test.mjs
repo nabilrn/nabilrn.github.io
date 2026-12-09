@@ -80,7 +80,7 @@ test('database failures are sanitized and retain CORS', async () => {
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
 });
 
-function sqliteFixture(t, beforeRun = async () => {}) {
+function sqliteFixture(t, { beforeWrite, insideBatch } = {}) {
   const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   database.exec(readFileSync(new URL('../worker/migrations/0001_init.sql', import.meta.url), 'utf8'));
@@ -90,51 +90,87 @@ function sqliteFixture(t, beforeRun = async () => {}) {
       return {
         bind(...values) {
           const bindings = Object.fromEntries(values.map((value, index) => [`?${index + 1}`, value]));
+          const execute = () => ({ success: true, meta: query.run(bindings) });
           return {
+            sql,
+            values,
+            execute,
             first: async () => query.get(bindings) ?? null,
-            run: async () => {
-              await beforeRun(sql);
-              return { meta: query.run(bindings) };
+            all: async () => ({ success: true, results: query.all(bindings) }),
+            async run() {
+              await beforeWrite?.(sql, values);
+              return execute();
             },
           };
         },
       };
     },
+    async batch(statements) {
+      await beforeWrite?.(statements[0].sql, statements[0].values);
+      database.exec('BEGIN');
+      try {
+        const results = statements.map((statement, index) => {
+          insideBatch?.(index);
+          return statement.execute();
+        });
+        database.exec('COMMIT');
+        return results;
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    },
   };
 }
 
-test('legacy aggregate import should preserve a visitor unlike', {
-  todo: 'Needs an audited per-post import boundary before rollout',
-}, async (t) => {
-  const legacy = new Map([
+const visitorId = 'fixture-visitor';
+const article = '/metrics/article';
+const makeLike = (liked, visitor = visitorId) => post(article, { action: 'like', visitorId: visitor, liked });
+async function articleState(workerEnv, visitor = visitorId) {
+  const response = await worker.fetch(new Request(api + article + '?visitorId=' + visitor), workerEnv);
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test('legacy import preserves an unlike and skips KV once rows are canonical', async (t) => {
+  const values = new Map([
     ['metrics:article:likes', '7'],
+    ['metrics:article:views', '19'],
+    ['metrics:article:shares', '2'],
     ['visitor:article:fixture-visitor:liked', '1'],
   ]);
+  const lookups = [];
   const workerEnv = env({
     DB: sqliteFixture(t),
-    LEGACY_METRICS: { get: async (key) => legacy.get(key) ?? null },
+    LEGACY_METRICS: { get: async (key) => {
+      lookups.push(key);
+      return values.get(key) ?? null;
+    } },
   });
-  const makeLike = (liked) => post('/metrics/article', { action: 'like', visitorId: 'fixture-visitor', liked });
 
   const response = await worker.fetch(makeLike(false), workerEnv);
   assert.equal(response.status, 200);
-  const current = await response.json();
-  assert.equal(current.liked, false);
-  assert.equal(current.likes, 6);
+  const expected = { views: 19, likes: 6, shares: 2, liked: false };
+  assert.deepEqual(await response.json(), expected);
+  assert.equal(lookups.length, 5);
+  values.set('metrics:article:likes', '100');
+  assert.deepEqual(await articleState(workerEnv), expected);
+  assert.deepEqual(await (await worker.fetch(makeLike(false), workerEnv)).json(), expected);
+  assert.equal(lookups.length, 5);
+  assert.equal(values.get('visitor:article:fixture-visitor:liked'), '1');
 });
 
-test('concurrent like and unlike should keep visitor state and aggregate aligned', {
-  todo: 'Needs an atomic state and aggregate write',
-}, async (t) => {
+test('concurrent like and unlike keep visitor state and aggregate aligned', async (t) => {
   const incrementReached = Promise.withResolvers();
   const releaseIncrement = Promise.withResolvers();
-  const DB = sqliteFixture(t, async (sql) => {
-    if (!sql.includes('INSERT INTO post_metrics (post_id, likes)')) return;
-    incrementReached.resolve();
-    await releaseIncrement.promise;
+  const DB = sqliteFixture(t, {
+    async beforeWrite(sql, values) {
+      if (!sql.includes('INSERT INTO post_metrics (post_id, likes)') || values.at(-1) !== 1) return;
+      incrementReached.resolve();
+      await releaseIncrement.promise;
+    },
   });
   const workerEnv = env({ DB });
-  const makeLike = (liked) => post('/metrics/article', { action: 'like', visitorId: 'fixture-visitor', liked });
 
   const like = worker.fetch(makeLike(true), workerEnv);
   try {
@@ -142,12 +178,40 @@ test('concurrent like and unlike should keep visitor state and aggregate aligned
     assert.equal((await worker.fetch(makeLike(false), workerEnv)).status, 200);
   } finally {
     releaseIncrement.resolve();
-    await like;
   }
+  assert.equal((await like).status, 200);
 
-  const response = await worker.fetch(new Request(api + '/metrics/article?visitorId=fixture-visitor'), workerEnv);
-  assert.equal(response.status, 200);
-  const current = await response.json();
-  assert.equal(current.liked, false);
-  assert.equal(current.likes, 0);
+  // The unlike batch finished before the delayed like batch began.
+  assert.deepEqual(await articleState(workerEnv), { views: 0, likes: 1, shares: 0, liked: true });
+});
+
+test('explicit likes and unique article views remain idempotent under concurrent retries', async (t) => {
+  const workerEnv = env({ DB: sqliteFixture(t) });
+  const view = () => post(article, { action: 'view', visitorId });
+  const operations = Array.from({ length: 5 }, () => [makeLike(true), view()]).flat();
+  const responses = await Promise.all(operations.map((request) => worker.fetch(request, workerEnv)));
+  assert(responses.every((response) => response.status === 200));
+  assert.deepEqual(await articleState(workerEnv), { views: 1, likes: 1, shares: 0, liked: true });
+
+  const summary = await worker.fetch(new Request(api + '/analytics/summary'), workerEnv);
+  const analytics = await summary.json();
+  assert.equal(analytics.pageviews, 5);
+  assert.equal(analytics.visitors, 1);
+  assert.equal(analytics.last24Hours.length, 24);
+
+  const toggle = () => post(article, { action: 'like', visitorId });
+  await Promise.all([worker.fetch(toggle(), workerEnv), worker.fetch(toggle(), workerEnv)]);
+  assert.deepEqual(await articleState(workerEnv), { views: 1, likes: 1, shares: 0, liked: true });
+});
+
+test('failure updating visitor state rolls back the corresponding like delta', async (t) => {
+  const workerEnv = env({
+    DB: sqliteFixture(t, {
+      insideBatch(index) {
+        if (index === 1) throw new Error('fixture failure after aggregate SQL');
+      },
+    }),
+  });
+  assert.equal((await worker.fetch(makeLike(true), workerEnv)).status, 500);
+  assert.deepEqual(await articleState(workerEnv), { views: 0, likes: 0, shares: 0, liked: false });
 });
