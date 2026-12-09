@@ -1,11 +1,6 @@
-type D1Meta = {
-  changes?: number;
-};
-
 type D1Result<T = Record<string, unknown>> = {
   results?: T[];
   success: boolean;
-  meta?: D1Meta;
 };
 
 interface D1PreparedStatement {
@@ -39,17 +34,6 @@ export interface Env {
   LEGACY_METRICS?: LegacyKVNamespace;
   ALLOWED_ORIGIN?: string;
 }
-
-type MetricsRow = {
-  views: number;
-  likes: number;
-  shares: number;
-};
-
-type VisitorStateRow = {
-  viewed: number;
-  liked: number;
-};
 
 type HourViewsRow = {
   hour: string;
@@ -205,174 +189,92 @@ function rollingHours() {
   });
 }
 
-function changed(result: D1Result) {
-  return Number(result.meta?.changes ?? 0) > 0;
+type EngagementRow = {
+  views: number | null;
+  likes: number | null;
+  shares: number | null;
+  liked: number | null;
+};
+
+async function readEngagementState(db: D1Database, postId: string, visitorId?: string) {
+  const state = await db.prepare(`
+    SELECT metrics.views, metrics.likes, metrics.shares, state.liked
+    FROM (SELECT ?1 AS post_id) AS post
+    LEFT JOIN post_metrics AS metrics ON metrics.post_id = post.post_id
+    LEFT JOIN visitor_post_state AS state
+      ON state.post_id = post.post_id AND state.visitor_id = ?2
+  `).bind(postId, visitorId ?? null).first<EngagementRow>();
+
+  return state ?? { views: null, likes: null, shares: null, liked: null };
 }
 
-async function readMetrics(db: D1Database, postId: string) {
-  const row = await db
-    .prepare('SELECT views, likes, shares FROM post_metrics WHERE post_id = ?1')
-    .bind(postId)
-    .first<MetricsRow>();
-
-  return row
-    ? {
-        views: Number(row.views ?? 0),
-        likes: Number(row.likes ?? 0),
-        shares: Number(row.shares ?? 0),
-      }
-    : null;
+function formatEngagementState(state: EngagementRow, visitorId?: string) {
+  const metrics = { views: state.views ?? 0, likes: state.likes ?? 0, shares: state.shares ?? 0 };
+  return visitorId ? { ...metrics, liked: Boolean(state.liked) } : metrics;
 }
 
-async function seedLegacyPostMetrics(env: Env, postId: string) {
-  if (!env.LEGACY_METRICS) return;
+async function importLegacyPost(db: D1Database, legacy: LegacyKVNamespace, postId: string) {
+  const [views, likes, shares] = (await Promise.all([
+    legacy.get(`metrics:${postId}:views`),
+    legacy.get(`metrics:${postId}:likes`),
+    legacy.get(`metrics:${postId}:shares`),
+  ])).map((value) => {
+    const count = Number(value);
+    return Number.isSafeInteger(count) && count > 0 ? count : 0;
+  });
+  if (!views && !likes && !shares) return false;
 
-  const [viewsRaw, likesRaw, sharesRaw] = await Promise.all([
-    env.LEGACY_METRICS.get(`metrics:${postId}:views`),
-    env.LEGACY_METRICS.get(`metrics:${postId}:likes`),
-    env.LEGACY_METRICS.get(`metrics:${postId}:shares`),
+  // Canonical rows may contain historical increments and decrements. Only seed
+  // a missing row, including if another request inserted it during the KV reads.
+  await db.prepare(`
+    INSERT OR IGNORE INTO post_metrics (post_id, views, likes, shares)
+    VALUES (?1, ?2, ?3, ?4)
+  `).bind(postId, views, likes, shares).run();
+  return true;
+}
+
+async function importLegacyVisitor(db: D1Database, legacy: LegacyKVNamespace, postId: string, visitorId: string) {
+  const [viewed, liked] = await Promise.all([
+    legacy.get(`visitor:${postId}:${visitorId}:viewed`),
+    legacy.get(`visitor:${postId}:${visitorId}:liked`),
   ]);
+  if (!viewed && !liked) return false;
 
-  const views = Math.max(0, Number(viewsRaw ?? '0') || 0);
-  const likes = Math.max(0, Number(likesRaw ?? '0') || 0);
-  const shares = Math.max(0, Number(sharesRaw ?? '0') || 0);
-
-  if (views === 0 && likes === 0 && shares === 0) return;
-
-  await env.DB
-    .prepare(`
-      INSERT INTO post_metrics (post_id, views, likes, shares)
-      VALUES (?1, ?2, ?3, ?4)
-      ON CONFLICT(post_id) DO UPDATE SET
-        views = MAX(post_metrics.views, excluded.views),
-        likes = MAX(post_metrics.likes, excluded.likes),
-        shares = MAX(post_metrics.shares, excluded.shares),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE post_metrics.views < excluded.views
-         OR post_metrics.likes < excluded.likes
-         OR post_metrics.shares < excluded.shares
-    `)
-    .bind(postId, views, likes, shares)
-    .run();
+  await db.prepare(`
+    INSERT OR IGNORE INTO visitor_post_state (post_id, visitor_id, viewed, liked)
+    VALUES (?1, ?2, ?3, ?4)
+  `).bind(postId, visitorId, Number(Boolean(viewed)), Number(Boolean(liked))).run();
+  return true;
 }
 
-async function getMetrics(env: Env, postId: string) {
-  await seedLegacyPostMetrics(env, postId);
-  return (await readMetrics(env.DB, postId)) ?? { views: 0, likes: 0, shares: 0 };
-}
-
-async function readVisitorState(db: D1Database, postId: string, visitorId: string) {
-  return db
-    .prepare(`
-      SELECT viewed, liked
-      FROM visitor_post_state
-      WHERE post_id = ?1 AND visitor_id = ?2
-    `)
-    .bind(postId, visitorId)
-    .first<VisitorStateRow>();
-}
-
-async function seedLegacyVisitorState(env: Env, postId: string, visitorId: string) {
-  if (!env.LEGACY_METRICS) return;
-  if (await readVisitorState(env.DB, postId, visitorId)) return;
-
-  const [viewedRaw, likedRaw] = await Promise.all([
-    env.LEGACY_METRICS.get(`visitor:${postId}:${visitorId}:viewed`),
-    env.LEGACY_METRICS.get(`visitor:${postId}:${visitorId}:liked`),
-  ]);
-
-  const viewed = viewedRaw ? 1 : 0;
-  const liked = likedRaw ? 1 : 0;
-  if (!viewed && !liked) return;
-
-  await env.DB
-    .prepare(`
-      INSERT OR IGNORE INTO visitor_post_state (post_id, visitor_id, viewed, liked)
-      VALUES (?1, ?2, ?3, ?4)
-    `)
-    .bind(postId, visitorId, viewed, liked)
-    .run();
-}
-
-async function getEngagementState(env: Env, postId: string, visitorInput?: string) {
-  const visitorId = normalizeVisitorId(visitorInput);
-  const metricsPromise = getMetrics(env, postId);
-
-  if (!visitorId) return metricsPromise;
-
-  await seedLegacyVisitorState(env, postId, visitorId);
-  const [metrics, state] = await Promise.all([
-    metricsPromise,
-    readVisitorState(env.DB, postId, visitorId),
-  ]);
-
-  return { ...metrics, liked: Boolean(state?.liked) };
-}
-
-async function incrementPostMetric(
-  db: D1Database,
+async function importMissingLegacyState(
+  env: Env,
+  state: EngagementRow,
   postId: string,
-  column: 'views' | 'likes' | 'shares',
-  delta = 1,
+  visitorId?: string,
 ) {
-  if (delta >= 0) {
-    await db
-      .prepare(`
-        INSERT INTO post_metrics (post_id, ${column})
-        VALUES (?1, ?2)
-        ON CONFLICT(post_id) DO UPDATE SET
-          ${column} = post_metrics.${column} + excluded.${column},
-          updated_at = CURRENT_TIMESTAMP
-      `)
-      .bind(postId, delta)
-      .run();
-    return;
-  }
-
-  await db
-    .prepare('INSERT OR IGNORE INTO post_metrics (post_id) VALUES (?1)')
-    .bind(postId)
-    .run();
-
-  await db
-    .prepare(`
-      UPDATE post_metrics
-      SET ${column} = MAX(0, ${column} + ?2),
-          updated_at = CURRENT_TIMESTAMP
-      WHERE post_id = ?1
-    `)
-    .bind(postId, delta)
-    .run();
+  const legacy = env.LEGACY_METRICS;
+  if (!legacy) return false;
+  const [postImported, visitorImported] = await Promise.all([
+    state.views === null && importLegacyPost(env.DB, legacy, postId),
+    visitorId && state.liked === null && importLegacyVisitor(env.DB, legacy, postId, visitorId),
+  ]);
+  return Boolean(postImported || visitorImported);
 }
 
-async function trackSiteView(
-  db: D1Database,
-  pathInput: string | undefined,
-  visitorInput: string | undefined,
-) {
-  const path = normalizePath(pathInput);
-  const visitorId = normalizeVisitorId(visitorInput);
-  if (!visitorId) throw new Error('Missing visitorId for analytics view.');
-
+function siteViewStatements(db: D1Database, path: string, visitorId: string) {
   const hour = utcHourKey();
-
-  await db.batch([
-    db
-      .prepare(`
-        INSERT INTO analytics_hourly (hour, path, views)
-        VALUES (?1, ?2, 1)
-        ON CONFLICT(hour, path) DO UPDATE SET views = analytics_hourly.views + 1
-      `)
-      .bind(hour, path),
-    db
-      .prepare(`
-        INSERT OR IGNORE INTO analytics_hourly_visitors (hour, visitor_id)
-        VALUES (?1, ?2)
-      `)
-      .bind(hour, visitorId),
-  ]);
-
-  return { path };
+  return [
+    db.prepare(`
+      INSERT INTO analytics_hourly (hour, path, views)
+      VALUES (?1, ?2, 1)
+      ON CONFLICT(hour, path) DO UPDATE SET views = analytics_hourly.views + 1
+    `).bind(hour, path),
+    db.prepare(`
+      INSERT OR IGNORE INTO analytics_hourly_visitors (hour, visitor_id)
+      VALUES (?1, ?2)
+    `).bind(hour, visitorId),
+  ];
 }
 
 async function getAnalyticsSummary(db: D1Database) {
@@ -447,62 +349,56 @@ async function getAnalyticsSummary(db: D1Database) {
   };
 }
 
-async function registerArticleView(env: Env, postId: string, visitorId: string) {
-  await Promise.all([
-    seedLegacyPostMetrics(env, postId),
-    seedLegacyVisitorState(env, postId, visitorId),
-  ]);
-
-  const stateWrite = await env.DB
-    .prepare(`
-      INSERT INTO visitor_post_state (post_id, visitor_id, viewed, liked)
-      VALUES (?1, ?2, 1, 0)
+async function registerArticleView(db: D1Database, postId: string, visitorId: string) {
+  await db.batch([
+    db.prepare(`
+      INSERT INTO post_metrics (post_id, views)
+      SELECT ?1, 1
+      WHERE NOT EXISTS (
+        SELECT 1 FROM visitor_post_state WHERE post_id = ?1 AND visitor_id = ?2 AND viewed = 1
+      )
+      ON CONFLICT(post_id) DO UPDATE SET
+        views = post_metrics.views + 1,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(postId, visitorId),
+    db.prepare(`
+      INSERT INTO visitor_post_state (post_id, visitor_id, viewed)
+      VALUES (?1, ?2, 1)
       ON CONFLICT(post_id, visitor_id) DO UPDATE SET
         viewed = 1,
         updated_at = CURRENT_TIMESTAMP
       WHERE visitor_post_state.viewed = 0
-    `)
-    .bind(postId, visitorId)
-    .run();
-
-  if (changed(stateWrite)) {
-    await incrementPostMetric(env.DB, postId, 'views', 1);
-  }
-
-  await trackSiteView(env.DB, `/blog/${postId}/`, visitorId);
+    `).bind(postId, visitorId),
+    ...siteViewStatements(db, `/blog/${postId}/`, visitorId),
+  ]);
 }
 
-async function setLikeState(
-  env: Env,
-  postId: string,
-  visitorId: string,
-  requestedLiked?: boolean,
-) {
-  await Promise.all([
-    seedLegacyPostMetrics(env, postId),
-    seedLegacyVisitorState(env, postId, visitorId),
-  ]);
+async function setLikeState(db: D1Database, postId: string, visitorId: string, requestedLiked?: boolean) {
+  const oldLiked = 'COALESCE((SELECT liked FROM visitor_post_state WHERE post_id = ?1 AND visitor_id = ?2), 0)';
+  const liked = requestedLiked === undefined ? null : Number(requestedLiked);
 
-  const existing = await readVisitorState(env.DB, postId, visitorId);
-  const desiredLiked = typeof requestedLiked === 'boolean'
-    ? requestedLiked
-    : !Boolean(existing?.liked);
-
-  const stateWrite = await env.DB
-    .prepare(`
-      INSERT INTO visitor_post_state (post_id, visitor_id, viewed, liked)
-      VALUES (?1, ?2, 0, ?3)
+  // A D1 batch runs sequentially in one transaction. Both statements derive
+  // the desired state from the same pre-update visitor row.
+  await db.batch([
+    db.prepare(`
+      WITH previous(liked) AS (SELECT ${oldLiked})
+      INSERT INTO post_metrics (post_id, likes)
+      SELECT ?1, COALESCE(?3, 1 - liked)
+      FROM previous
+      WHERE liked <> COALESCE(?3, 1 - liked)
+      ON CONFLICT(post_id) DO UPDATE SET
+        likes = MAX(0, post_metrics.likes + 2 * excluded.likes - 1),
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(postId, visitorId, liked),
+    db.prepare(`
+      INSERT INTO visitor_post_state (post_id, visitor_id, liked)
+      VALUES (?1, ?2, COALESCE(?3, 1 - ${oldLiked}))
       ON CONFLICT(post_id, visitor_id) DO UPDATE SET
         liked = excluded.liked,
         updated_at = CURRENT_TIMESTAMP
       WHERE visitor_post_state.liked <> excluded.liked
-    `)
-    .bind(postId, visitorId, desiredLiked ? 1 : 0)
-    .run();
-
-  if (changed(stateWrite)) {
-    await incrementPostMetric(env.DB, postId, 'likes', desiredLiked ? 1 : -1);
-  }
+    `).bind(postId, visitorId, liked),
+  ]);
 }
 
 async function handleRequest(request: Request, env: Env): Promise<Response> {
@@ -550,7 +446,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       const visitorId = normalizeVisitorId(payload.visitorId);
       if (!visitorId) return badRequest(request, env, 'Missing visitorId for analytics view.');
 
-      await trackSiteView(env.DB, typeof payload.path === 'string' ? payload.path : undefined, visitorId);
+      const path = normalizePath(typeof payload.path === 'string' ? payload.path : undefined);
+      await env.DB.batch(siteViewStatements(env.DB, path, visitorId));
       return json(request, env, { ok: true });
     }
 
@@ -558,8 +455,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (!postId) return json(request, env, { error: 'Not found' }, { status: 404 });
 
     if (request.method === 'GET') {
-      const visitorId = normalizeVisitorId(url.searchParams.get('visitorId') ?? undefined);
-      return json(request, env, await getEngagementState(env, postId, visitorId ?? undefined));
+      const visitorId = normalizeVisitorId(url.searchParams.get('visitorId')) ?? undefined;
+      let state = await readEngagementState(env.DB, postId, visitorId);
+      if (await importMissingLegacyState(env, state, postId, visitorId)) {
+        state = await readEngagementState(env.DB, postId, visitorId);
+      }
+      return json(request, env, formatEngagementState(state, visitorId));
     }
 
     if (request.method !== 'POST') {
@@ -571,31 +472,38 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return badRequest(request, env, 'Invalid liked value.');
     }
 
-    const visitorId = normalizeVisitorId(payload.visitorId);
+    const visitorId = normalizeVisitorId(payload.visitorId) ?? undefined;
     const action = payload.action;
     if (!action) return badRequest(request, env, 'Missing action.');
 
-    if (action === 'view') {
-      if (!visitorId) return badRequest(request, env, 'Missing visitorId for view.');
-
-      await registerArticleView(env, postId, visitorId);
-      return json(request, env, await getEngagementState(env, postId, visitorId));
+    if (action !== 'view' && action !== 'like' && action !== 'share') {
+      return badRequest(request, env, 'Unknown action.');
+    }
+    if (action !== 'share' && !visitorId) {
+      return badRequest(request, env, `Missing visitorId for ${action}.`);
     }
 
-    if (action === 'like') {
-      if (!visitorId) return badRequest(request, env, 'Missing visitorId for like.');
-
-      await setLikeState(env, postId, visitorId, typeof payload.liked === 'boolean' ? payload.liked : undefined);
-      return json(request, env, await getEngagementState(env, postId, visitorId));
+    if (env.LEGACY_METRICS) {
+      const state = await readEngagementState(env.DB, postId, visitorId);
+      await importMissingLegacyState(env, state, postId, visitorId);
     }
 
-    if (action === 'share') {
-      await seedLegacyPostMetrics(env, postId);
-      await incrementPostMetric(env.DB, postId, 'shares', 1);
-      return json(request, env, await getEngagementState(env, postId, visitorId ?? undefined));
+    if (action === 'view' && visitorId) {
+      await registerArticleView(env.DB, postId, visitorId);
+    } else if (action === 'like' && visitorId) {
+      await setLikeState(env.DB, postId, visitorId, typeof payload.liked === 'boolean' ? payload.liked : undefined);
+    } else {
+      await env.DB.prepare(`
+        INSERT INTO post_metrics (post_id, shares)
+        VALUES (?1, 1)
+        ON CONFLICT(post_id) DO UPDATE SET
+          shares = post_metrics.shares + 1,
+          updated_at = CURRENT_TIMESTAMP
+      `).bind(postId).run();
     }
 
-    return badRequest(request, env, 'Unknown action.');
+    const state = await readEngagementState(env.DB, postId, visitorId);
+    return json(request, env, formatEngagementState(state, visitorId));
 }
 
 export default {

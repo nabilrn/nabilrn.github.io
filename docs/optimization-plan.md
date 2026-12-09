@@ -166,6 +166,39 @@ done
 | Visual and feature regressions | Browser interaction checks passed. See the screenshot comparison in [PROGRESS.md](../PROGRESS.md). |
 | Data preservation | No production writes or schema changes. Historical data reconciliation and backup verification remain pending. |
 
+## Follow-up performance and correctness
+
+[PR #34](https://github.com/nabilrn/nabilrn.github.io/pull/34) deployed commit `bfa887e`. [PR #35](https://github.com/nabilrn/nabilrn.github.io/pull/35) contains the follow-up. The frontend build renders the education and lower panels directly, removes redundant homepage engagement reads, and reduces waterfall markup and layout work. The wide desktop layout preloads the existing rectorate image because it was the desktop LCP element in all of the paired diagnostic runs. The original images and feature geometry are preserved.
+
+The first mobile trace attributed two parent-document layouts of 842 and 266 ms to a media-query read in Dino's idle animation loop. The follow-up caches that preference and listens for changes. An experiment that deferred initialization of the entire offscreen arcade eliminated its initial request in the mobile runs, but the experimental build had higher median Lighthouse blocking time than the release baseline. The retained version preserves eager arcade initialization and removes only the per-frame layout read. A separate CSS skipping experiment on the waterfall changed mobile rendering and was removed.
+
+### Controlled browser profile
+
+Three cold baseline/candidate pairs per device used Playwright 1.58.2 and Chromium 156, with the same local fixture responses for the existing university images and GitHub stars. The fixtures were used only in the browser harness. The viewport was 412×823 at 4× CPU slowdown for mobile and 1350×940 at 1× for desktop. The browser sampled long tasks through 2.4 seconds after window load. Sampled blocking sums time above 50 ms per main-thread task over that window. It is a diagnostic measure with a different window from Lighthouse TBT.
+
+| Median | Released mobile | Follow-up mobile | Released desktop | Follow-up desktop |
+|---|---:|---:|---:|---:|
+| DOM elements | 2,179 | 1,436 | 2,179 | 1,436 |
+| Layout time | 1,361 ms | 1,188 ms | 594 ms | 472 ms |
+| Sampled blocking | 3,858 ms | 1,714 ms | 1,334 ms | 691 ms |
+| Browser LCP | 1,128 ms | 1,144 ms | 2,592 ms | 1,408 ms |
+
+Uncompressed homepage HTML fell from 301,761 to 237,647 bytes. The profile avatar remains responsive WebP, fonts remain the existing local subsets, and BGM retains metadata preload and playback persistence. NR geometry and pointer-driven code remain in place. Both previously reproduced engagement failures are covered as passing tests. The [operations runbook](cloudflare-operations.md#owner-actions-for-release) records the account, rights and production-data blockers.
+
+### Lighthouse with live external asset URLs
+
+Three cold runs per device and revision used the Lighthouse 13.7.0 presets and the reproduction commands above on local Astro preview. The released baseline includes the production code at `bfa887e`. The follow-up build uses `3920536`.
+
+| Median | Released mobile | Follow-up mobile | Released desktop | Follow-up desktop |
+|---|---:|---:|---:|---:|
+| Performance score | 71 | 70 | 71 | 71 |
+| LCP | 2.07 s | 2.14 s | 1.20 s | 1.18 s |
+| CLS | 0.00062 | 0.00000 | 0.00021 | 0.00031 |
+| Total blocking time | 2,251 ms | 2,431 ms | 703 ms | 687 ms |
+| Reported transfer bytes | 658,932 | 1,614,984 | 1,735,540 | 1,710,834 |
+
+The 95+ target remains unmet. The mobile external-media transfer varied across runs, so the controlled profile is useful for isolating layout and binding costs. The desktop LCP asset was the remote rectorate photo. The next measurable media change requires reuse clearance to resize and self-host the university images. Field p75 LCP, CLS and INP still require verified RUM collection.
+
 ## Verification commands
 
 ```bash

@@ -76,6 +76,8 @@
     const desiredLikes = new Map<string, boolean>();
     const syncingLikes = new Set<string>();
     const likeRetryTimers = new Map<string, number>();
+    const hydratedRoots = new WeakSet<HTMLElement>();
+    let pageRequests = new AbortController();
     let activeShare: EngagementContext | null = null;
     let previousBodyOverflow = '';
     let toastTimer = 0;
@@ -106,12 +108,12 @@
         node.textContent = compact.format(Math.max(0, Number(value) || 0));
     };
 
-    const requestState = async (apiBase: string, postId: string): Promise<MetricsState | null> => {
+    const requestState = async (apiBase: string, postId: string, signal: AbortSignal): Promise<MetricsState | null> => {
         if (!apiBase) return null;
         try {
             const response = await fetch(
                 `${apiBase}/metrics/${encodeURIComponent(postId)}?visitorId=${encodeURIComponent(getVisitorId())}`,
-                { headers: { Accept: 'application/json' }, cache: 'no-store' },
+                { headers: { Accept: 'application/json' }, cache: 'no-store', signal },
             );
             if (!response.ok) return null;
             return await response.json() as MetricsState;
@@ -302,8 +304,9 @@
             return;
         }
 
-        const state = await requestState(context.apiBase, context.postId);
-        if (!state) return;
+        const { signal } = pageRequests;
+        const state = await requestState(context.apiBase, context.postId, signal);
+        if (!state || signal.aborted) return;
         const hasPendingLike = localStorage.getItem(pendingLikeKey(context.postId)) === '1';
         applyState(context, state, !hasPendingLike);
         if (hasPendingLike) {
@@ -553,8 +556,11 @@
     const initialize = () => {
         document.querySelectorAll<HTMLElement>('.tweet-post[data-blog-post-id]').forEach(initializeHomePost);
         document.querySelectorAll<HTMLElement>('.engage[data-post-id]').forEach((root) => {
+            if (hydratedRoots.has(root)) return;
             const context = contextFromEngagementRoot(root);
-            if (context) void hydrateContext(context);
+            if (!context) return;
+            hydratedRoots.add(root);
+            void hydrateContext(context);
         });
 
         const { backdrop } = dialogElements();
@@ -577,6 +583,10 @@
             });
         });
         document.addEventListener('astro:page-load', initialize);
+        document.addEventListener('astro:before-swap', () => {
+            pageRequests.abort();
+            pageRequests = new AbortController();
+        });
     }
 
     initialize();

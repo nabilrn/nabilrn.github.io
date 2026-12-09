@@ -69,3 +69,19 @@ Date / commit / branch / PR:
 ## 2026-12-09 — PR #34 release review
 
 - Reviewed the implementation and parsed all 48 SVGs to verify their hashes and lack of active or external content. Addressed review findings on benchmark report filenames and authorization for production engagement writes.
+
+
+## 2026-12-09 — PR #34 released and follow-up work started
+
+- Merged [PR #34](https://github.com/nabilrn/nabilrn.github.io/pull/34) at `bfa887e` after its two review fixes and green checks. GitHub recorded #33 as merged by ancestry. [Production deployment](https://github.com/nabilrn/nabilrn.github.io/actions/runs/48290716768) passed.
+- Verified live homepage, blog and article, sitemap, search index, robots, Dino asset, custom 404, and the new Go SVG hash and one-day cache policy. The live edge returned Brotli and gzip, security headers and HTTP/3 advertisement. The public metrics summary still returned 24 buckets using a read-only request.
+- A saved mobile trace attributed 842 ms and 266 ms raw parent layout events to Dino's per-frame media query. The first follow-up build removed the repeated query, reduced waterfall markup and consolidated clock, experience and contribution lifecycle. Further work rendered the already-approved education and lower panels in static HTML and removed duplicate home engagement reads.
+- Both prior TODO regressions now pass as ordinary tests. The Worker imports legacy values only where canonical rows are missing and applies state and counter changes transactionally. Isolated Wrangler 4.172.1 D1/KV verified a legacy unlike and 60 concurrent or retried operations. No production Worker, binding, schema or data changes were made.
+
+## 2026-12-09 — Follow-up implementation and verification
+
+- [PR #35](https://github.com/nabilrn/nabilrn.github.io/pull/35) carries Worker correction `51054f0` and the verified frontend implementation through `3920536`. Node 22 passed all 16 tests, with both former TODOs active. A local D1 trigger then rejected the second statement of a like batch. A read confirmed D1 rolled back the preceding aggregate update. Wrangler dry run produced a 16.73 KiB bundle, or 4.53 KiB gzip.
+- Rendered the existing panels in static HTML, delegated contribution tooltip events, removed duplicate homepage engagement reads, and preserved a typed search query while the index arrives. Kept the waterfall layout and timing while removing redundant markup and tracked both experimental and retained changes in the [benchmark evidence](docs/optimization-plan.md#follow-up-performance-and-correctness).
+- Verified the CSP compatibility candidate with local report-only headers. Internet smoke checks confirmed existing edge behavior and the live summary's 24 buckets. The proxy could not negotiate QUIC, so the public check establishes HTTP/3 advertisement only.
+- The final fixed-response profile reduced sampled blocking from 3,858 to 1,714 ms on mobile and from 1,334 to 691 ms on desktop. With real external requests, final Lighthouse medians were 70 mobile and 71 desktop. The same-session release baseline was 71 on both. Lighthouse 95+ and field Web Vitals remain open.
+- The follow-up frontend and Worker remain pending release authorization. The production audit, account access and university rights actions are listed in the [operations runbook](docs/cloudflare-operations.md#owner-actions-for-release).

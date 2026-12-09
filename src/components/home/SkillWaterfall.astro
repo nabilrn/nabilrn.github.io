@@ -122,11 +122,7 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
                                     class:list={['skill-item', coloredAsset && 'has-color-asset']}
                                     data-skill-label={item.label}
                                     style={`--skill-icon:url('${monoUrl(item)}');--skill-color-icon:${coloredAsset ? `url('${coloredAsset}')` : 'none'};--brand-color:${item.color ?? 'var(--text)'};--icon-scale:${item.scale ?? 1}`}
-                                >
-                                    <span class="skill-mono" aria-hidden="true" />
-                                    {coloredAsset && <span class="skill-color" aria-hidden="true" />}
-                                    <span class="sr-only">{item.label}</span>
-                                </span>
+                                />
                             );
                         })}
                     </div>
@@ -171,8 +167,9 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
     .is-down .skill-track { animation-name: waterfall-down; }
 
     .skill-sequence {
-        display: grid;
-        justify-items: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         gap: var(--skill-gap);
         padding-bottom: var(--skill-gap);
     }
@@ -181,15 +178,16 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         position: relative;
         width: var(--skill-size);
         height: var(--skill-size);
-        display: grid;
-        place-items: center;
         color: var(--skill-rest-color, color-mix(in srgb, var(--muted) 80%, transparent));
         cursor: default;
     }
 
-    .skill-mono,
-    .skill-color {
-        grid-area: 1 / 1;
+    .skill-item::before,
+    .skill-item.has-color-asset::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        margin: auto;
         width: 19px;
         height: 19px;
         display: block;
@@ -198,14 +196,14 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         transition: opacity 140ms ease, color 140ms ease, transform 140ms ease;
     }
 
-    .skill-mono {
+    .skill-item::before {
         color: currentColor;
         background: currentColor;
         -webkit-mask: var(--skill-icon) center / contain no-repeat;
         mask: var(--skill-icon) center / contain no-repeat;
     }
 
-    .skill-color {
+    .skill-item.has-color-asset::after {
         background-image: var(--skill-color-icon);
         background-repeat: no-repeat;
         background-position: center;
@@ -214,27 +212,15 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
     }
 
     .skill-item:hover { color: var(--brand-color); }
-    .skill-item:hover .skill-mono { transform: scale(calc(var(--icon-scale) * 1.08)); }
-    .skill-item.has-color-asset:hover .skill-mono { opacity: 0; }
+    .skill-item:hover::before { transform: scale(calc(var(--icon-scale) * 1.08)); }
+    .skill-item.has-color-asset:hover::before { opacity: 0; }
 
-    .skill-item.has-color-asset:hover .skill-color {
+    .skill-item.has-color-asset:hover::after {
         opacity: 1;
         transform: scale(calc(var(--icon-scale) * 1.08));
     }
 
     .skill-column:hover .skill-track { animation-play-state: paused; }
-
-    .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-    }
 
     @keyframes waterfall-up {
         from { transform: translateY(0); }
@@ -278,8 +264,8 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
             gap: 8px;
         }
 
-        .skill-mono,
-        .skill-color {
+        .skill-item::before,
+        .skill-item.has-color-asset::after {
             width: 17px;
             height: 17px;
         }

@@ -7,7 +7,8 @@ const logoSrc = 'https://fti.unand.ac.id/en/informasi/berita-dan-peristiwa/item/
 const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
 ---
 
-<template data-education-template>
+<link rel="preload" as="image" href={campusSrc} media="(min-width: 1100px) and (min-height: 760px)" fetchpriority="high" />
+
     <div class="education-panel">
         <header class="education-header">
             <div class="education-heading">my education</div>
@@ -53,6 +54,8 @@ const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
                         height={2628}
                         alt="Universitas Andalas logo"
                         loading="lazy"
+                        decoding="async"
+                        fetchpriority="low"
                     />
                     <span class="education-visit-tooltip education-logo-tooltip" role="tooltip">Visit unand.ac.id</span>
                 </a>
@@ -80,12 +83,13 @@ const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
                     height={307}
                     alt="Universitas Andalas rectorate building"
                     loading="lazy"
+                    decoding="async"
+                    fetchpriority="low"
                 />
                 <span class="education-visit-tooltip education-photo-tooltip" role="tooltip">Visit unand.ac.id</span>
             </a>
         </div>
     </div>
-</template>
 
 <style is:global>
     .home-redesign .identity-board .education-region {
@@ -94,13 +98,6 @@ const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
         justify-content: initial !important;
         background: var(--bg);
         overflow: hidden;
-    }
-
-    .home-redesign .education-region > .micro-label,
-    .home-redesign .education-region > .region-primary,
-    .home-redesign .education-region > .region-secondary,
-    .home-redesign .education-region > .region-meta {
-        display: none !important;
     }
 
     .home-redesign .education-panel {
@@ -493,12 +490,3 @@ const campusSrc = 'https://www.unand.ac.id/images/gedung%20rektorat.jpg';
         }
     }
 </style>
-
-<script>
-    const template = document.querySelector<HTMLTemplateElement>('[data-education-template]');
-    const region = document.querySelector<HTMLElement>('.education-region');
-
-    if (template && region && !region.querySelector('.education-panel')) {
-        region.replaceChildren(template.content.cloneNode(true));
-    }
-</script>

@@ -14,7 +14,6 @@
     const JAKARTA_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Jakarta%2C%20Indonesia';
     const DUOLINGO_PROFILE_URL = 'https://www.duolingo.com/profile/bilcikiwir?via=share_profile_link';
 
-    let homeWasSeen = false;
     let blogWasSeen = false;
     let cleanupCurrentPage: (() => void) | null = null;
 
@@ -50,14 +49,6 @@
                 ? 'good afternoon'
                 : 'good evening';
         target.dataset.ready = 'true';
-    };
-
-    const ensureEducationOverlay = () => {
-        const template = document.querySelector<HTMLTemplateElement>('[data-education-template]');
-        const region = document.querySelector<HTMLElement>('.education-region');
-        if (template && region && !region.querySelector('.education-panel')) {
-            region.replaceChildren(template.content.cloneNode(true));
-        }
     };
 
     const ensureProfileLinks = () => {
@@ -205,10 +196,8 @@
     };
 
     const initContributionTooltips = (controller: AbortController) => {
-        const cells = Array.from(document.querySelectorAll<HTMLElement>('[data-contribution-tooltip]'));
-        if (!cells.length || cells.every((cell) => cell.dataset.tooltipReady === 'true')) return;
-
-        document.querySelector('.contribution-floating-tooltip')?.remove();
+        const grid = document.querySelector('.contribution-grid');
+        if (!grid) return;
         const tooltip = document.createElement('div');
         tooltip.className = 'contribution-floating-tooltip';
         tooltip.setAttribute('role', 'tooltip');
@@ -233,15 +222,18 @@
             tooltip.style.top = `${top}px`;
         };
 
-        cells.forEach((cell) => {
-            if (cell.dataset.tooltipReady === 'true') return;
-            cell.dataset.tooltipReady = 'true';
-            cell.addEventListener('pointerenter', () => showTooltip(cell), { signal: controller.signal });
-            cell.addEventListener('pointerleave', hideTooltip, { signal: controller.signal });
-            cell.addEventListener('focus', () => showTooltip(cell), { signal: controller.signal });
-            cell.addEventListener('blur', hideTooltip, { signal: controller.signal });
-        });
+        const options = { capture: true, signal: controller.signal };
+        const showCell = ({ target }: Event) => {
+            if (target instanceof HTMLElement && target.dataset.contributionTooltip) showTooltip(target);
+        };
+        const hideCell = ({ target }: Event) => {
+            if (target instanceof HTMLElement && target.dataset.contributionTooltip) hideTooltip();
+        };
 
+        grid.addEventListener('pointerenter', showCell, options);
+        grid.addEventListener('pointerleave', hideCell, options);
+        grid.addEventListener('focus', showCell, options);
+        grid.addEventListener('blur', hideCell, options);
         window.addEventListener('blur', hideTooltip, { signal: controller.signal });
     };
 
@@ -259,7 +251,6 @@
                 panel.dataset.atBottom = atBottom ? 'true' : 'false';
             };
 
-            updateOverflowState();
             scroll.addEventListener('scroll', updateOverflowState, { passive: true, signal: controller.signal });
 
             const observer = new ResizeObserver(updateOverflowState);
@@ -275,26 +266,13 @@
     };
 
     const initLowerSections = (controller: AbortController) => {
-        const template = document.querySelector<HTMLTemplateElement>('[data-lower-sections-template]');
-        const bottomLayout = document.querySelector<HTMLElement>('.bottom-layout');
-        const oldBlogRegion = bottomLayout?.querySelector<HTMLElement>('.blog-region');
-        let inserted = false;
-
-        if (template && bottomLayout && oldBlogRegion && !bottomLayout.querySelector('.analytics-region')) {
-            oldBlogRegion.replaceWith(template.content.cloneNode(true));
-            inserted = true;
-        }
-
-        if (!inserted) return;
-
         const analyticsRegion = document.querySelector<HTMLElement>('.analytics-region');
-        const blogRegion = document.querySelector<HTMLElement>('.latest-blog-region');
-        const apiBase = normalizeApiBase(analyticsRegion?.dataset.analyticsApi);
-        const blogApiBase = normalizeApiBase(blogRegion?.dataset.blogMetricsApi) || apiBase;
-        const visitorsEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-visitors]');
-        const pageviewsEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-pageviews]');
-        const topPageEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-top-page]');
-        const sparkEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-spark]');
+        if (!analyticsRegion) return;
+        const apiBase = normalizeApiBase(analyticsRegion.dataset.analyticsApi);
+        const visitorsEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-visitors]');
+        const pageviewsEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-pageviews]');
+        const topPageEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-top-page]');
+        const sparkEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-spark]');
 
         let tooltip = document.querySelector<HTMLElement>('.analytics-floating-tooltip');
         if (!tooltip) {
@@ -414,29 +392,6 @@
             }
         })();
 
-        document.querySelectorAll<HTMLElement>('.tweet-post[data-blog-post-id]').forEach((post) => {
-            const postId = post.dataset.blogPostId?.trim();
-            const views = post.querySelector<HTMLElement>('[data-blog-views]');
-            const likes = post.querySelector<HTMLElement>('[data-blog-likes]');
-            if (!postId || !blogApiBase) return;
-
-            void (async () => {
-                try {
-                    const response = await fetch(`${blogApiBase}/metrics/${encodeURIComponent(postId)}`, {
-                        headers: { Accept: 'application/json' },
-                        signal: controller.signal,
-                    });
-                    if (!response.ok) throw new Error(`blog metrics ${response.status}`);
-                    const metrics = await response.json() as { views?: number; likes?: number };
-                    if (views) views.textContent = compact.format(Number(metrics.views ?? 0));
-                    if (likes) likes.textContent = compact.format(Number(metrics.likes ?? 0));
-                } catch {
-                    if (controller.signal.aborted) return;
-                    if (views) views.textContent = '—';
-                    if (likes) likes.textContent = '—';
-                }
-            })();
-        });
     };
 
     const initBlogSearch = (controller: AbortController) => {
@@ -478,16 +433,12 @@
         const blog = document.querySelector('[data-blog-feed-root]');
 
         if (home) {
-            ensureEducationOverlay();
             ensureProfileLinks();
             initContributionTooltips(controller);
             initLowerSections(controller);
 
-            if (homeWasSeen) {
-                initJakartaClock(controller);
-                initExperienceOverflow(controller);
-            }
-            homeWasSeen = true;
+            initJakartaClock(controller);
+            initExperienceOverflow(controller);
         }
 
         if (blog) {

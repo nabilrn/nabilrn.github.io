@@ -236,7 +236,7 @@
 
       try {
         await loadIndex();
-        renderResults('');
+        if (dialog.open) renderResults(input.value);
       } catch (error) {
         console.error(error);
         activeIndex = -1;

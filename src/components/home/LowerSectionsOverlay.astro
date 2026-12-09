@@ -43,7 +43,6 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
   }));
 ---
 
-<template data-lower-sections-template>
   <section class="analytics-region" aria-labelledby="analytics-heading" data-analytics-api={METRICS_API}>
     <header class="lower-panel-header">
       <h2 id="analytics-heading" class="lower-panel-heading">analytics</h2>
@@ -80,7 +79,7 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
       {posts.map((post) => (
         <article class="tweet-post" data-blog-post-id={post.id}>
           <div class="tweet-author-row">
-            <Image class="tweet-avatar" src={avatar} alt="" width={28} height={28} />
+            <Image class="tweet-avatar" src={avatar} alt="" width={28} height={28} loading="lazy" decoding="async" fetchpriority="low" />
             <div class="tweet-author-copy">
               <div class="tweet-name-row">
                 <strong>{content.profile.name}</strong>
@@ -112,7 +111,6 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
       ))}
     </div>
   </section>
-</template>
 
 <style is:global>
   .home-redesign .projects-region { border-right: var(--major-stroke) solid var(--border); }
@@ -337,176 +335,19 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
     .home-redesign .analytics-region,
     .home-redesign .latest-blog-region { min-height: 260px; }
   }
+
+    @media (min-width: 1100px) and (min-height: 760px) {
+        .home-redesign .portfolio-board .bottom-layout {
+            grid-template-columns:
+                minmax(0, 47.2136fr)
+                minmax(0, 23.6068fr)
+                minmax(0, 29.1796fr);
+        }
+    }
+
+    @media (max-width: 1099px), (max-height: 759px) {
+        .home-redesign .portfolio-board .bottom-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
 </style>
-
-<script>
-  type HourPoint = { hour?: string; views?: number; visitors?: number };
-  type Summary = {
-    generatedAt?: string;
-    visitors?: number;
-    pageviews?: number;
-    topPage?: { path?: string; views?: number };
-    last24Hours?: HourPoint[];
-  };
-  type ChartPoint = { label: string; views: number; visitors: number };
-
-  const template = document.querySelector<HTMLTemplateElement>('[data-lower-sections-template]');
-  const bottomLayout = document.querySelector<HTMLElement>('.bottom-layout');
-  const oldBlogRegion = bottomLayout?.querySelector<HTMLElement>('.blog-region');
-  if (template && bottomLayout && oldBlogRegion && !bottomLayout.querySelector('.analytics-region')) {
-    oldBlogRegion.replaceWith(template.content.cloneNode(true));
-  }
-
-  const analyticsRegion = document.querySelector<HTMLElement>('.analytics-region');
-  const blogRegion = document.querySelector<HTMLElement>('.latest-blog-region');
-  const normalizeApiBase = (value?: string) => value?.trim().replace(/\/+$/, '') ?? '';
-  const apiBase = normalizeApiBase(analyticsRegion?.dataset.analyticsApi);
-  const blogApiBase = normalizeApiBase(blogRegion?.dataset.blogMetricsApi) || apiBase;
-  const visitorsEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-visitors]');
-  const pageviewsEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-pageviews]');
-  const topPageEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-top-page]');
-  const sparkEl = analyticsRegion?.querySelector<HTMLElement>('[data-analytics-spark]');
-
-  const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-  const exact = new Intl.NumberFormat('en-US');
-  const hourFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const dayFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' });
-
-  const getVisitorId = () => {
-    const key = 'portfolio:visitor-id';
-    const existing = localStorage.getItem(key);
-    if (existing) return existing;
-    const id = crypto.randomUUID();
-    localStorage.setItem(key, id);
-    return id;
-  };
-
-  let tooltip = document.querySelector<HTMLElement>('.analytics-floating-tooltip');
-  if (!tooltip) {
-    tooltip = document.createElement('div');
-    tooltip.className = 'analytics-floating-tooltip';
-    tooltip.setAttribute('role', 'tooltip');
-    document.body.appendChild(tooltip);
-  }
-  const hideTooltip = () => tooltip?.classList.remove('is-visible');
-  const showTooltip = (bar: HTMLElement) => {
-    if (!tooltip) return;
-    const label = bar.dataset.analyticsTooltip;
-    if (!label) return;
-    tooltip.textContent = label;
-    tooltip.classList.add('is-visible');
-    const rect = bar.getBoundingClientRect();
-    const tip = tooltip.getBoundingClientRect();
-    const half = tip.width / 2;
-    tooltip.style.left = `${Math.max(8 + half, Math.min(innerWidth - 8 - half, rect.left + rect.width / 2))}px`;
-    tooltip.style.top = `${Math.max(tip.height + 12, rect.top)}px`;
-  };
-
-  const hourlyPoints = (values?: HourPoint[]): ChartPoint[] => (values ?? []).map((item, index) => {
-    const fallback = new Date(Date.now() - (23 - index) * 3_600_000);
-    const parsed = item.hour ? new Date(item.hour) : fallback;
-    const start = Number.isNaN(parsed.getTime()) ? fallback : parsed;
-    const end = new Date(start.getTime() + 3_600_000);
-    return {
-      label: `${dayFormat.format(start)} · ${hourFormat.format(start)}–${hourFormat.format(end)}`,
-      views: Math.max(0, Number(item.views ?? 0)),
-      visitors: Math.max(0, Number(item.visitors ?? 0)),
-    };
-  });
-
-  const renderSpark = (points: ChartPoint[]) => {
-    if (!sparkEl) return;
-    sparkEl.replaceChildren();
-    const max = Math.max(0, ...points.map((point) => point.views));
-    for (const point of points) {
-      const empty = point.views === 0 || max === 0;
-      const bar = document.createElement('span');
-      bar.style.height = `${empty ? 0 : Math.max(12, (point.views / max) * 100)}%`;
-      bar.dataset.empty = String(empty);
-      bar.tabIndex = empty ? -1 : 0;
-      bar.setAttribute('role', 'listitem');
-      const label = `${point.label} · ${exact.format(point.views)} pageviews · ${exact.format(point.visitors)} visitors`;
-      bar.setAttribute('aria-label', label);
-      bar.dataset.analyticsTooltip = label;
-      if (!empty) {
-        bar.addEventListener('pointerenter', () => showTooltip(bar));
-        bar.addEventListener('pointerleave', hideTooltip);
-        bar.addEventListener('focus', () => showTooltip(bar));
-        bar.addEventListener('blur', hideTooltip);
-      }
-      sparkEl.appendChild(bar);
-    }
-  };
-
-  const renderUnavailable = () => {
-    if (visitorsEl) visitorsEl.textContent = '—';
-    if (pageviewsEl) pageviewsEl.textContent = '—';
-    if (topPageEl) topPageEl.textContent = '—';
-    renderSpark([]);
-  };
-
-  const renderSummary = (summary: Summary) => {
-    const valid = typeof summary.generatedAt === 'string'
-      && Array.isArray(summary.last24Hours)
-      && summary.last24Hours.length === 24;
-    if (!valid) {
-      renderUnavailable();
-      return;
-    }
-    if (visitorsEl) visitorsEl.textContent = compact.format(Number(summary.visitors ?? 0));
-    if (pageviewsEl) pageviewsEl.textContent = compact.format(Number(summary.pageviews ?? 0));
-    if (topPageEl) topPageEl.textContent = summary.topPage?.path || '/';
-    renderSpark(hourlyPoints(summary.last24Hours));
-  };
-
-  renderUnavailable();
-
-  void (async () => {
-    if (!apiBase) return;
-    const isLocalPreview = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-
-    if (!isLocalPreview) {
-      try {
-        await fetch(`${apiBase}/analytics/view`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ path: location.pathname, visitorId: getVisitorId() }),
-          keepalive: true,
-        });
-      } catch {
-        // Analytics must never block page rendering.
-      }
-    }
-
-    try {
-      const response = await fetch(`${apiBase}/analytics/summary`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
-      if (!response.ok) throw new Error(`analytics summary ${response.status}`);
-      const summary = await response.json() as Summary;
-      renderSummary(summary);
-    } catch {
-      renderUnavailable();
-    }
-  })();
-
-  document.querySelectorAll<HTMLElement>('.tweet-post[data-blog-post-id]').forEach((post) => {
-    const postId = post.dataset.blogPostId?.trim();
-    const views = post.querySelector<HTMLElement>('[data-blog-views]');
-    const likes = post.querySelector<HTMLElement>('[data-blog-likes]');
-    if (!postId || !blogApiBase) return;
-
-    void (async () => {
-      try {
-        const response = await fetch(`${blogApiBase}/metrics/${encodeURIComponent(postId)}`, { headers: { Accept: 'application/json' } });
-        if (!response.ok) throw new Error(`blog metrics ${response.status}`);
-        const metrics = await response.json() as { views?: number; likes?: number };
-        if (views) views.textContent = compact.format(Number(metrics.views ?? 0));
-        if (likes) likes.textContent = compact.format(Number(metrics.likes ?? 0));
-      } catch {
-        if (views) views.textContent = '—';
-        if (likes) likes.textContent = '—';
-      }
-    })();
-  });
-
-  window.addEventListener('blur', hideTooltip);
-</script>
