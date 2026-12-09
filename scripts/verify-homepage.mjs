@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 
 const homepage = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
+const head = homepage.slice(0, homepage.indexOf('</head>'));
+const campusPhoto = homepage.match(/<img\b[^>]*\balt="Universitas Andalas rectorate building"[^>]*>/i)?.[0];
+assert.ok(campusPhoto, 'Homepage must render the education photograph');
+assert.match(campusPhoto, /\bloading="lazy"/, 'Keep the campus photo lazy by default on narrow screens');
+const campusSrc = campusPhoto.match(/\bsrc="([^"]+)"/)?.[1];
+assert.ok([...head.matchAll(/<link\b[^>]*\brel="preload"[^>]*>/g)].some(([link]) =>
+    campusSrc && link.includes(`href="${campusSrc}"`) && link.includes('fetchpriority="high"') && link.includes('media=')
+), 'The desktop photo preload must be in the document head and match the rendered image');
 assert.match(homepage, /<iframe\b[^>]*\bsrc=["']?\/vendor\/chrome-dino\/game\.html(?:["'\s>])/i, 'Homepage must render the Dino game');
 assert.match(homepage, /take a break\./i, 'Dino heading must be present');
+assert.match(homepage, /href="https:\/\/github\.com\/wayou\/t-rex-runner"/, 'Dino source link must be present');
+assert.doesNotMatch(homepage, /data-arcade-select|vendor\/pixel-arcade\//, 'Homepage arcade must contain only Dino');
+assert.ok(!(await readdir(new URL('../dist/vendor/', import.meta.url))).includes('pixel-arcade'),
+    'Removed arcade assets must be absent from the build');
 assert.doesNotMatch(homepage, /data-project-carousel-template|project-carousel-panel|Selected projects carousel/i, 'Legacy carousel must not be rendered or injected');
 const game = await readFile(new URL('../dist/vendor/chrome-dino/game.html', import.meta.url), 'utf8');
 assert.match(game, /runner\.js/, 'Dino runner must be included in the game page');
@@ -12,17 +24,6 @@ for (const asset of ['runner.js', 'theme.js', 'game.css', 'sprite-1x.png', 'spri
     assert.ok(content.length > 0, 'Missing Dino asset: ' + asset);
 }
 console.log('Homepage Dino integration verified: iframe, assets, and no legacy carousel.');
-
-assert.match(homepage, /data-arcade-select/, 'Game selector missing');
-for (const name of ['snake', 'pong']) {
-    assert.ok(homepage.includes('/vendor/pixel-arcade/' + name + '.html'), 'Game option missing: ' + name);
-    const gameHtml = await readFile(new URL('../dist/vendor/pixel-arcade/' + name + '.html', import.meta.url), 'utf8');
-    assert.ok(gameHtml.includes(name + '.js'), 'Game engine missing: ' + name);
-    for (const file of [name + '.js', 'LICENSE-' + name, 'arcade.css']) {
-        assert.ok((await readFile(new URL('../dist/vendor/pixel-arcade/' + file, import.meta.url))).length > 0);
-    }
-}
-console.log('Arcade integration verified: Dino, Snake and Pong.');
 
 const searchIndex = JSON.parse(await readFile(new URL('../dist/search-index.json', import.meta.url), 'utf8'));
 assert.ok(Array.isArray(searchIndex.entries), 'Search index must contain entries');
