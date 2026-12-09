@@ -202,7 +202,7 @@ jobs:
           grep -qi '^x-content-type-options: nosniff' /tmp/site-headers
           grep -qi '^x-frame-options: SAMEORIGIN' /tmp/site-headers
           grep -qi '^referrer-policy: strict-origin-when-cross-origin' /tmp/site-headers
-          asset="$(find dist/_astro -type f -print -quit)"
+          asset="$(find dist/assets -type f \( -name "*.js" -o -name "*.css" \) -print -quit)"
           test -n "$asset"
           curl -fsS --dump-header /tmp/asset-headers --output /dev/null "$site/${asset#dist/}"
           grep -qi '^cache-control:.*immutable' /tmp/asset-headers

@@ -1,7 +1,7 @@
 # Cloudflare Free-tier operations
 
 ## Frontend
-Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets, one-day caching for audio, and same-origin framing (needed for the arcade), nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation; do not use a global Cache Everything rule. CSP is intentionally deferred pending an inventory of inline scripts, remote images, fonts and the analytics beacon.
+Static Assets remains assets-only (no Worker execution for static requests). Cloudflare already uses ETag revalidation and edge caching. `public/_headers` enables immutable browser caching for Astro fingerprinted assets under the configured `/assets/` directory, one-day caching for audio, and same-origin framing (needed for the arcade), nosniff, referrer and permissions policies. HTML, search index and sitemap retain Cloudflare's default revalidation; do not use a global Cache Everything rule. CSP is intentionally deferred pending an inventory of inline scripts, remote images, fonts and the analytics beacon.
 
 The existing main CI deployment verifies security headers, immutable asset headers and HTTP routes. No new paid service or plan change is needed.
 
