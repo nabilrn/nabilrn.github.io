@@ -5,7 +5,7 @@ Personal portfolio and blog built with Astro and served at [portfolio.nabilrn.sp
 ## What is in this repository
 
 - Bento-style portfolio homepage
-- Playable Chrome Dino game with locally hosted Chromium runner
+- Local arcade with Dino, Snake, and Pong
 - English portfolio and Markdown blog
 - Client-side internal navigation with Astro `ClientRouter`
 - Portfolio-wide Ctrl/Cmd+K search
@@ -60,7 +60,7 @@ The portfolio can run without the metrics backend. During local development, met
 - `/404/` — custom not-found page
 - `/sitemap.xml` — custom sitemap
 
-Projects remain available in the portfolio-wide search; the homepage features a Chrome Dino game instead of the former project carousel. There is no standalone `/projects/` route.
+Projects remain available in the portfolio-wide search using metadata from `src/data/projects.ts`. The homepage features a local arcade; there is no standalone `/projects/` route or project screenshot gallery.
 
 ## Blog content
 

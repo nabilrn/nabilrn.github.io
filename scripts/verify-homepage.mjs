@@ -23,3 +23,13 @@ for (const name of ['snake', 'pong']) {
     }
 }
 console.log('Arcade integration verified: Dino, Snake and Pong.');
+
+const searchIndex = JSON.parse(await readFile(new URL('../dist/search-index.json', import.meta.url), 'utf8'));
+const projects = searchIndex.entries.filter(entry => entry.kind === 'project');
+assert.ok(projects.length > 0, 'Project search entries must remain available');
+for (const project of projects) {
+    assert.ok(project.title && project.description && project.searchText, 'Incomplete project search metadata');
+    assert.match(project.href, /^https?:\/\//, 'Project link must remain external');
+    assert.equal(project.external, true);
+}
+console.log('Project search metadata verified: ' + projects.length + ' entries.');
