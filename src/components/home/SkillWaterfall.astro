@@ -14,8 +14,6 @@ type SkillTrack = {
     items: SkillItem[];
 };
 
-const SIMPLE_ICONS_COMMIT = '7f18aaa676087b8240b6f4ff58a6720be282da59';
-const LOBE_ICONS_COMMIT = 'c450bacad7a78b13470ab78da2d4d034cbb0c880';
 // Repeat enough complete sequences to fill tall desktop panels while keeping
 // every loop offset equal to exactly one sequence (not half the whole track).
 const REPEAT_COUNT = 8;
@@ -24,9 +22,9 @@ const TARGET_SPEED = 14;
 const ICON_PITCH = 42;
 
 const simpleIconUrl = (slug: string) =>
-    `https://cdn.jsdelivr.net/gh/simple-icons/simple-icons@${SIMPLE_ICONS_COMMIT}/icons/${slug}.svg`;
+    `/icons/simple-icons/${slug}.svg`;
 const lobeIconUrl = (slug: string, color = false) =>
-    `https://cdn.jsdelivr.net/gh/lobehub/lobe-icons@${LOBE_ICONS_COMMIT}/packages/static-svg/icons/${slug}${color ? '-color' : ''}.svg`;
+    `/icons/lobe-icons/${slug}${color ? '-color' : ''}.svg`;
 
 const tracks: SkillTrack[] = [
     {
