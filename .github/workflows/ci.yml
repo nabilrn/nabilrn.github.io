@@ -173,4 +173,18 @@ jobs:
           set -euo pipefail
           : "${CLOUDFLARE_API_TOKEN:?Configure CLOUDFLARE_API_TOKEN in repository Actions secrets}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Configure CLOUDFLARE_ACCOUNT_ID in repository Actions secrets}"
-          pnpm dlx wrangler@4 deploy --config wrangler.jsonc
+          pnpm dlx wrangler@4.172.1 deploy --config wrangler.jsonc
+
+      - name: Verify production custom domain
+        if: steps.revision.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          site='https://portfolio.nabilrn.space'
+          for route in / /blog/ /sitemap.xml /search-index.json /robots.txt; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 30 --output /dev/null "$site$route"
+            echo "Verified $site$route"
+          done
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output /dev/null --write-out '%{http_code}' "$site/__deployment-smoke-not-found__")"
+          test "$status" = 404
+          echo "Verified HTTP 404"
