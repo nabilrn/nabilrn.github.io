@@ -4,8 +4,8 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 
 | Phase | State | Next action |
 |---|---|---|
-| 1 Asset self-hosting | Implemented locally | Compare browser captures. University media reuse permission remains open |
-| 2 Frontend performance | Baseline captured | Compare measured lifecycle and network costs |
+| 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
+| 2 Frontend performance | Implemented and benchmarked locally | Verify browser behavior and report observed tradeoffs |
 | 3 Metrics Worker deployment | Blocked on credentials/authorization | Use existing manual workflow after owner approval |
 | 4 Database efficiency | Read-only audit ready | Local query plans and regression tests |
 | 5 Cloudflare edge | Blocked on dashboard access | Prepare scoped settings; no live changes without authorization |
