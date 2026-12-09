@@ -92,3 +92,38 @@ Date / commit / branch / PR:
 - December 8–9 production RUM supplied by the owner reported LCP P50 1,206 ms, P75 2,584 ms, and P90/P99 15,608 ms. The rectorate photo was the LCP element, with 2,445 ms resource load time and 2,027 ms render delay. The standalone Dino route had CLS 0.89 attributed to the arena wrapper. INP had one good sample and remains insufficient to diagnose.
 - The university origin served a 545×307 JPEG of 152,636 bytes with a seven-day cache lifetime. No file-specific redistribution permission was established. Moved the media-qualified high-priority hint into the document head. The matching image uses eager, high-priority loading and browser-selected decoding in that wide layout. Narrow screens retain lazy, low-priority loading. The all-width eager experiment pulled the offscreen mobile photo into startup and was replaced. The photo URL, dimensions, crop, filters, and hover styling stay the same.
 - Baseline Chromium traces reproduced arena movement through idle, play and pause on the direct game route and in the homepage iframe. The exact field score of 0.89 did not reproduce. Fixed the 150 px arena track and its two text slots, sized the iframe to its existing bento track, and coalesced resize work with a width and pixel-ratio guard. The embedded baseline arena moved 29.14 px across the three states, with a 0.06790 sum of layout-shift entries without recent input in this test. The candidate held the arena at 21.50 px throughout, with zero frame layout-shift entries. Both direct-page runs had zero idle CLS.
+- Private encoding trials at 320, 480 and 545 px produced WebP files of 14.3, 27.9 and 36.4 KB at quality 84, and AVIF files of 10.1, 18.7 and 25.3 KB at quality 55. The trials establish a size range. Visual approval and the correct source size for the desktop cover crop still need confirmation after permission is obtained. No derivative was added to the site or pull request.
+
+### Cold and warm browser measurements
+
+Baseline `f913457` and responsive candidate `9d3ddbc` used Chromium 156 and Playwright 1.58.2. Three alternating pairs per device started in fresh contexts and revisited each build in the same context for the warm run. Virtual desktop was 1350×940 with 40 ms RTT, 10.24 Mbps down and 1× CPU. Mobile was 412×823 with 150 ms RTT, 1.638 Mbps down and 4× CPU. Both builds used local HTTP fixtures serving identical university image bytes with a 450 ms response delay and a 10-minute cache lifetime. The timing window extended 3.8 seconds from DOMContentLoaded. The beacon was blocked in lab runs.
+
+| Median | Baseline cold | Candidate cold | Baseline warm | Candidate warm |
+|---|---:|---:|---:|---:|
+| Desktop photo request start | 115 ms | 73 ms | 67 ms | 65 ms |
+| Desktop photo transfer duration | 763 ms | 839 ms | 0 ms | 0 ms |
+| Desktop photo LCP | 2,180 ms | 2,200 ms | 1,240 ms | 1,248 ms |
+| Desktop delay after photo response | 1,250 ms | 1,288 ms | 1,174 ms | 1,179 ms |
+| Mobile avatar LCP | 1,220 ms | 1,308 ms | 572 ms | 620 ms |
+
+All 12 warm photo requests used the browser cache. The warm mobile candidate median uses two LCP samples because the third trace did not report one inside the observation window. Desktop photo discovery moved earlier, but the fixture showed no material improvement in LCP or render delay. The preload moved from HTML byte 196,653 into the head at byte 201. Effective desktop request priority was High, with one photo request per visit. The mobile request stayed Low and followed the avatar. The same two mobile and four desktop WOFF2 files loaded in both revisions.
+
+### Cold Lighthouse with real university URLs
+
+Three cold runs per revision and device used the same local Astro preview configuration, Chromium 156 and Lighthouse 13.7.0 default mobile or desktop preset. The baseline was sampled earlier in the same session. [Reproduction commands](docs/optimization-plan.md#lighthouse-measurements)
+
+| Median | Baseline desktop | Candidate desktop | Baseline mobile | Candidate mobile |
+|---|---:|---:|---:|---:|
+| Performance score | 67 | 75 | 72 | 70 |
+| LCP | 1.22 s | 1.09 s | 2.09 s | 2.10 s |
+| CLS | 0.00019 | 0.00029 | 0.00000 | 0.00000 |
+| Total blocking time | 817 ms | 548 ms | 1,925 ms | 2,661 ms |
+| Photo request start | 62 ms | 42 ms | 939 ms | 879 ms |
+
+The rectorate photo was LCP in the desktop runs. The local avatar remained LCP on mobile. Style and layout remained the largest main-thread category (desktop 2,375 → 1,801 ms, mobile 5,426 → 6,777 ms). Trace samples showed PNG and JPEG decode work, with style and layout larger overall. Mobile long tasks were distributed across the document and the arcade or navigation scripts. Fonts and request totals stayed stable at 80 requests on desktop and 78 on mobile. These lab results leave 95+ and the mobile TBT regression open. They do not establish a production LCP or CLS improvement, and TBT is not INP.
+
+### Review and acceptance
+
+- [PR #37](https://github.com/nabilrn/nabilrn.github.io/pull/37) contains the focused changes. Build, static asset checks, all 16 Node regressions and the CI accessibility audit passed. The final Chromium trace still showed zero direct and embedded arena shift entries across idle, play and pause.
+- Compared photo crop, filter, and photo and iframe geometry across 1440×1000, 820×1180, 390×844 and 320×720. Chromium exercised both themes, keyboard and touch, game audio initialization, Snake and Pong start controls, unchanged-width and real resize behavior, SPA return and one beacon execution. The new stable text slots place the pause message in the instruction row.
+- Homepage lab LCP and CLS were within the numeric targets. The supplied production LCP p75 and Dino CLS are above target and need post-release RUM. One good INP sample is insufficient to evaluate field p75. Release approval and university redistribution clearance remain open. [Release evidence and blockers](https://github.com/nabilrn/nabilrn.github.io/pull/37)
