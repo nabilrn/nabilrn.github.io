@@ -594,12 +594,31 @@ try {
         .bottom-layout {
             display: grid;
             grid-template-columns: minmax(0, 1.618034fr) minmax(0, 1fr);
+            height: 100%;
         }
 
         .identity-board,
         .nr-region,
         .index-region {
             height: 100%;
+        }
+    }
+
+    @media (min-width: 1280px) and (min-height: 760px) and (aspect-ratio > 4 / 3) {
+        /* The landscape rows retain the same split without another grid sizing pass. */
+        .portfolio-board {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .top-layout {
+            flex: none;
+            height: var(--phi-major);
+        }
+
+        .bottom-layout {
+            flex: 1 1 0;
+            height: auto;
         }
     }
 
