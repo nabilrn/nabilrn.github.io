@@ -15,7 +15,7 @@ Main baseline: `387227f74ddb946ac9d893e8c58b55a669b7a0d1`.
 - [ ] Cloudflare dashboard features not verified.
 - [ ] Production D1/KV reconciliation, query audit and retention not completed.
 
-Next: Phase 1, with pre-change performance/visual baseline when feasible. See [master plan](docs/optimization-plan.md) for exact scope and acceptance criteria.
+The [master plan](docs/optimization-plan.md) tracks scope and acceptance criteria. This section preserves the initial baseline.
 
 ## 2026-12-09 — Phase 1 asset checkpoint
 
@@ -44,6 +44,18 @@ Next: Phase 1, with pre-change performance/visual baseline when feasible. See [m
 
 - The local query-plan comparison and both SQLite-backed reproductions are recorded in the [operations runbook](docs/cloudflare-operations.md). The tests track the two known data issues as TODOs and assert the required behavior.
 - Production row counts, D1 usage, history provenance and the retention window require a read-only account audit. Owner sign-off and a verified recovery backup are prerequisites for production reconciliation or retirement of historical storage.
+
+## 2026-12-09 — Phase 5 edge checkpoint
+
+- Verified public Brotli/gzip/identity negotiation, immutable caching and conditional 304 for a fingerprinted asset, plus the existing HTTP/3 advertisement. Published Free allowances and the local report-only CSP findings are in the [operations runbook](docs/cloudflare-operations.md).
+- Existing account settings, RUM data, WAF scope, TLS settings and billing usage require dashboard access. No account settings were changed. Lighthouse served as the Free-compatible synthetic benchmark.
+
+## 2026-12-09 — Phase 6 review checkpoint
+
+- Waterfall crops matched pixel for pixel at 1440×1000, 820×1180 and 390×844, in both themes, and on desktop Codex brand-color hover in each theme. Captures used fixed time, reduced motion, pinned SVG response fixtures for the baseline and blocked university media in both revisions to isolate the visual comparison. Full-page captures had small dynamic frame and text raster differences. Browser interaction checks separately exercised the live local arcade and waterfall behavior.
+- Astro check reported zero errors, warnings or hints. Node 22.23.5 ran the contribution and Worker suites with 12 passing tests and two expected TODO reproductions. Pa11y CI passed all six URLs. The verified feature commits are `30d6c73`, `1d19497` and `5c86b55`.
+- Audited source imports, public assets, vendor notices and declared dependencies. No additional files qualified for removal. Maintained the [benchmark methodology and acceptance results](docs/optimization-plan.md#implementation-evidence).
+- Remaining owner actions are university media reuse clearance, authorized metrics deployment and production smoke, Cloudflare settings and RUM review, and a read-only D1/KV audit before retention or reconciliation. Review the implementation and GitHub checks before authorizing any release.
 
 ## Checkpoint template
 
