@@ -61,6 +61,9 @@ jobs:
       - name: Metrics Worker regression tests
         run: node --experimental-strip-types --test tests/metrics-worker.test.mjs
 
+      - name: Engagement hydration regression tests
+        run: node --test tests/engagement-hydration.test.mjs
+
       - name: Production build
         env:
           # Never let CI/preview builds fall back to the live Cloudflare metrics Worker.

@@ -192,3 +192,49 @@ Panel bounds matched at 19 distinct viewport sizes across the geometry sweeps, i
 - Traced the homepage → blog → homepage Astro navigation on mobile and desktop. The experience rail's `updateOverflowState` ResizeObserver ran once on homepage initialization and once on return. The observed callbacks took at most 0.4 ms in the traced navigations. With the expensive work attributed to grid sizing, the existing observer and read/write timing were retained.
 - Verified waterfall motion and desktop hover, contribution tooltip keyboard focus, search, theme switching, Dino start and pause with audio initialized, and one Web Analytics beacon execution through SPA return. Both revisions produced three pre-existing lexical redeclaration errors from the blog's legacy per-card inline script. The active shared dialogs opened from all blog cards and closed with Escape in both revisions. The PR keeps the existing engagement implementation and request behavior.
 - The PR is the review checkpoint. Frontend deployment is pending release approval.
+
+## 2026-12-10 — engagement controller consolidation
+
+- Branched from deployed main `d359de6e22acbd7e7ed0c81bd650ed6093db7751`, which includes PR #38.
+- The blog cards previously emitted a script with top-level lexical declarations. The page-wide delegated controller already received clicks, while the older script also loaded counters and owned article view tracking. Removed the per-card script, its hidden dialog and toast, and its special Astro swap hook. The shared dialog, buttons, keyboard behavior, heart animation and site Web Analytics beacon remain in use.
+- The controller uses one article view request for both tracking and counters, with a read-only fallback if the response fails. A failed response never triggers a second view mutation. Feed and home surfaces use read-only hydration. Like responses update only likes, share responses update only shares, and the controller keeps the exact count behind compact formatting. An in-progress clipboard action blocks another click on the same copy control until it completes.
+- A fresh mobile startup trace at the baseline scored 86 with 534 ms TBT. Simulated style and layout accounted for 1,483 ms versus 420 ms script evaluation. The heaviest raw layout slices were rooted at the document, with no script stack or forced-reflow attribution. Lighthouse attributed 83 ms to the Dino runner and 60 ms to the Astro router, and the controller was below its script attribution threshold. The trace did not justify speculative homepage scheduling changes.
+
+### Five-pair cold Lighthouse comparison
+
+Baseline `d359de6` and the candidate ran five cold pairs per device using the PR #38 methodology. Chromium 156 and Lighthouse 13.7.0 used the same mobile and desktop presets, local production previews with the engagement API disabled, and the real university and Web Analytics URLs. Which build went first alternated by pair.
+
+| Median | Mobile baseline | Mobile candidate | Desktop baseline | Desktop candidate |
+|---|---:|---:|---:|---:|
+| Performance score | 84 | 85 | 80 | 84 |
+| Total blocking time | 607 ms | 560 ms | 413 ms | 327 ms |
+| Style and layout | 1,474 ms | 1,517 ms | 1,127 ms | 1,043 ms |
+| LCP | 2.08 s | 2.07 s | 1.12 s | 1.10 s |
+| CLS | 0 | 0.00062 | 0.00029 | 0.00029 |
+
+Score and TBT improved in three of five pairs on each device. Mobile candidate scores ranged from 79 to 93 and desktop scores from 76 to 89. The best TBT was 283 ms on mobile and 224 ms on desktop. These runs show variability and no consistent general homepage speedup. Every candidate run met the LCP and CLS targets. Lighthouse 95+ and sub-200 ms TBT remain open.
+
+The blog index fell from 115,592 to 53,637 bytes before compression, a 54% reduction. The candidate keeps one shared dialog where the baseline emitted that dialog plus four dormant copies.
+
+### Engagement and browser regression evidence
+
+The Chromium API fixture intercepted all engagement requests. No production API writes were used in these checks.
+
+| Scenario | Baseline | Candidate |
+|---|---|---|
+| Home → blog SPA navigation | 3 lexical redeclaration errors, 5 counter reads for 4 cards | 0 errors, 4 reads |
+| Direct article load | 2 counter reads and 1 view write | 1 view write with counters in the response |
+| SPA article navigation | 1 counter read, no view write after the legacy script failed | 1 view write and no separate read |
+| Failed article view response | — | 1 view attempt followed by 1 read |
+| Two copy clicks before the clipboard resolved | 2 share writes | 1 share write |
+
+The fixture exercised a rapid like and unlike, preserving the two intended boolean requests. The baseline briefly rendered 2.1 likes from a compact 1.1K label, and the candidate kept the correct 1.1K value through the change. Repeated initialization on the same article sent no extra request. The homepage sent two card reads and one summary request, and the analytics beacon executed once through SPA navigation.
+
+All measured homepage panel bounds matched at 19 viewport sizes. The same 50 homepage screenshot pairs from PR #38 matched pixel for pixel. Another 12 pairs of feed controls, article docks, and shared dialogs also matched on mobile and desktop in both themes, with identical fixture counts and a common preview URL in the dialog. Astro checks, build, asset validation, the 16 Node regressions, and the CI accessibility audit passed. [PR #39](https://github.com/nabilrn/nabilrn.github.io/pull/39)
+
+### Review follow-up
+
+- Reproduced the hydration regressions reported by CodeRabbit and Codex. An early like stayed at 1 after the read returned 100, and a failed early share hid the server total of 75.
+- Reconciled pending likes against the read's confirmed count and liked state. A delayed read keeps a newer confirmed write, and hydration respects the existing retry backoff.
+- Separated confirmed shares from pending increments. Reads and share writes are ordered per post so a snapshot cannot double-count a pending increment. A failed write removes its optimistic increment without replaying the mutation. The request may wait for an in-flight read or share for the same post, while the UI still responds immediately.
+- Added six deterministic controller tests to CI, covering failed writes, delayed snapshots, rapid reversals, same-post queueing and repeat initialization. The changes leave the existing markup and styles in place.
