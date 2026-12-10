@@ -115,7 +115,6 @@ const { postId, title, postsHref, homeHref } = Astro.props;
 	:global(.article-dock .like-action:hover::after), :global(.article-dock .like-action:focus-visible::after),
 	:global(.article-dock .share-action:hover::after), :global(.article-dock .share-action:focus-visible::after) { opacity: 1; transform: translate(-50%, 0); }
 
-	:global(.article-dock .engage-toast) { bottom: max(78px, calc(env(safe-area-inset-bottom) + 66px)); }
 	:global(html[data-theme='light']) .article-dock { border-color: color-mix(in srgb, var(--text) 18%, var(--border)); box-shadow: 0 10px 28px color-mix(in srgb, #000 11%, transparent), inset 0 1px 0 #fff; }
 	:global(html[data-theme='light']) .article-dock::before { background: color-mix(in srgb, #fff 90%, transparent); }
 

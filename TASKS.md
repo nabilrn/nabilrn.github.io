@@ -5,13 +5,13 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 | Phase | State | Next action |
 |---|---|---|
 | 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
-| 2 Frontend performance | PR #37 deployed. [PR #38](https://github.com/nabilrn/nabilrn.github.io/pull/38) reduced style and layout in all benchmark pairs | Review PR #38 and track the remaining Lighthouse and TBT targets |
+| 2 Frontend performance | PR #38 deployed. Engagement consolidation in verification | Verify article and feed request counts, SPA behavior, and the five-pair benchmark |
 | 3 Metrics Worker deployment | Local readiness verified. Production blocked | Confirm token scope, rate-limit namespace IDs and quota, then authorize manual workflow dispatch |
 | 4 Database efficiency | Corrections passed local SQLite and Wrangler D1/KV | Run production read-only inventory and verify backups before authorizing Worker rollout |
 | 5 Cloudflare edge | One live Web Analytics beacon verified. December 8–9 RUM supplied | Compare field results after release |
-| 6 Finalization | PRs #34–#37 included on main | Review the homepage rendering follow-up before authorizing a release |
+| 6 Finalization | PRs #34–#38 included on main | Review the engagement consolidation before authorizing a release |
 
-The current follow-up targets responsive layout and animation work measured from main commit `6a014ff`. The campus image variants still depend on confirmed redistribution rights. Field INP needs more samples.
+The current follow-up targets duplicated engagement work and measured browser bottlenecks from main commit `d359de6`. The campus image variants still depend on confirmed redistribution rights. Field INP needs more samples.
 
 ## Agent workflow
 

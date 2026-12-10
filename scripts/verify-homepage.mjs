@@ -47,5 +47,12 @@ for (const entry of searchIndex.entries) {
     const beacons = [...html.matchAll(/<script\b[^>]*\bdata-cf-beacon\s*=[^>]*>/gi)];
     assert.equal(beacons.length, 1, 'Expected exactly one analytics beacon: ' + entry.href);
     assert.ok(beacons[0][0].includes(beaconSource) && beacons[0][0].includes(expectedBeaconToken), 'Incorrect analytics beacon: ' + entry.href);
+    assert.equal([...html.matchAll(/<div\b[^>]*\bdata-portfolio-share-dialog\b/g)].length, 1,
+        'Expected one shared engagement dialog: ' + entry.href);
+    assert.doesNotMatch(html, /<script\b[^>]*\bdata-root-id="engage-|\bdata-share-dialog\b/,
+        'Legacy engagement script or dialog found: ' + entry.href);
+    assert.equal([...html.matchAll(/\bdata-track-view="true"/g)].length, entry.kind === 'blog' ? 1 : 0,
+        'Only article pages should declare a view-tracking engagement surface: ' + entry.href);
 }
 console.log('Cloudflare Web Analytics verified on all indexed pages.');
+console.log('Shared engagement dialog and article-only view tracking verified.');

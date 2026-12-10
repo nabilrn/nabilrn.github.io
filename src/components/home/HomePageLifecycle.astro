@@ -8,7 +8,6 @@
         last24Hours?: HourPoint[];
     };
     type ChartPoint = { label: string; views: number; visitors: number };
-    type BeforeSwapEvent = Event & { newDocument?: Document };
 
     const JAKARTA_TIME_ZONE = 'Asia/Jakarta';
     const JAKARTA_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Jakarta%2C%20Indonesia';
@@ -453,16 +452,6 @@
         };
     };
 
-    const prepareInlineEngagementScripts = (event: Event) => {
-        const nextDocument = (event as BeforeSwapEvent).newDocument;
-        nextDocument?.querySelectorAll<HTMLScriptElement>('script[data-root-id^="engage-"]').forEach((script) => {
-            script.setAttribute('data-astro-rerun', '');
-        });
-    };
-
     document.addEventListener('astro:page-load', initPageLifecycle);
-    document.addEventListener('astro:before-swap', (event) => {
-        cleanupPageLifecycle();
-        prepareInlineEngagementScripts(event);
-    });
+    document.addEventListener('astro:before-swap', cleanupPageLifecycle);
 </script>
