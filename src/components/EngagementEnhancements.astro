@@ -56,6 +56,9 @@
         liked?: boolean;
     };
 
+    type ShareCount = { confirmed: number; pending: number; tail?: Promise<void> };
+    type Snapshot = { confirmedLike: MetricsState | undefined; response: Promise<MetricsState | null> };
+
     type EngagementContext = {
         postId: string;
         apiBase: string;
@@ -79,11 +82,14 @@
     const likeRetryTimers = new Map<string, number>();
     const hydratedRoots = new WeakSet<HTMLElement>();
     const exactCounts = new WeakMap<HTMLElement, number>();
-    const likeRevisions = new Map<string, number>();
-    const shareRevisions = new Map<string, number>();
-    const pageReads = new Map<string, Promise<MetricsState | null>>();
-    const pageViews = new Map<string, Promise<MetricsState | null>>();
-    let pageRequests = new AbortController();
+    const confirmedLikes = new Map<string, MetricsState>();
+    const shareCounts = new Map<string, ShareCount>();
+    const createPageRequests = () => ({
+        controller: new AbortController(),
+        reads: new Map<string, Snapshot>(),
+        views: new Map<string, Snapshot>(),
+    });
+    let pageRequests = createPageRequests();
     let activeShare: EngagementContext | null = null;
     let copyingShare: EngagementContext | null = null;
     let previousBodyOverflow = '';
@@ -114,6 +120,24 @@
         if (node.textContent !== text) node.textContent = text;
     };
 
+    const shareCountFor = (postId: string) => {
+        let count = shareCounts.get(postId);
+        if (!count) {
+            count = { confirmed: 0, pending: 0 };
+            shareCounts.set(postId, count);
+        }
+        return count;
+    };
+
+    const queueShareWork = (count: ShareCount, job: () => Promise<void>) => {
+        // A snapshot must not already include an optimistic share we still plan
+        // to add to it. Order reads and writes that can change this baseline.
+        const next = count.tail ? count.tail.then(job, job) : job();
+        count.tail = next;
+        const clear = () => { if (count.tail === next) delete count.tail; };
+        void next.then(clear, clear);
+    };
+
     const requestState = async (apiBase: string, postId: string, signal: AbortSignal): Promise<MetricsState | null> => {
         if (!apiBase) return null;
         try {
@@ -128,14 +152,17 @@
         }
     };
 
-    const readPageState = ({ apiBase, postId, trackView }: EngagementContext, signal: AbortSignal) => {
+    const readPageState = ({ apiBase, postId, trackView }: EngagementContext, page: typeof pageRequests) => {
         const key = `${apiBase}/metrics/${encodeURIComponent(postId)}`;
-        const requests = trackView ? pageViews : pageReads;
+        const requests = trackView ? page.views : page.reads;
         let read = requests.get(key);
         if (!read) {
-            read = trackView
-                ? postAction(apiBase, postId, { action: 'view' })
-                : requestState(apiBase, postId, signal);
+            read = {
+                confirmedLike: confirmedLikes.get(postId),
+                response: trackView
+                    ? postAction(apiBase, postId, { action: 'view' })
+                    : requestState(apiBase, postId, page.controller.signal),
+            };
             requests.set(key, read);
         }
         return read;
@@ -192,6 +219,11 @@
             desiredLikes.set(context.postId, state.liked);
             renderLiked(context.likeButton, state.liked, false);
         }
+    };
+
+    const renderPendingLike = (context: EngagementContext, state: MetricsState, desired: boolean) => {
+        const serverLiked = Boolean(state.liked);
+        setCount(context.likeCount, Number(state.likes ?? 0) + (desired === serverLiked ? 0 : desired ? 1 : -1));
     };
 
     function contextFromEngagementRoot(root: HTMLElement): EngagementContext | null {
@@ -299,7 +331,7 @@
         void hydrateContext(context);
     };
 
-    const hydrateContext = async (context: EngagementContext) => {
+    const hydrateContext = (context: EngagementContext) => {
         const { apiBase, postId, trackView } = context;
         const liked = localStorage.getItem(likedKey(postId)) === '1';
         desiredLikes.set(postId, liked);
@@ -320,26 +352,36 @@
             return;
         }
 
-        const { signal } = pageRequests;
-        const likeRevision = likeRevisions.get(postId);
-        const shareRevision = shareRevisions.get(postId);
-        // A failed response may follow a committed view. Only the read is safe to repeat.
-        const viewState = trackView ? await readPageState(context, signal) : null;
-        if (signal.aborted) return;
-        const state = viewState ?? await readPageState({ ...context, trackView: false }, signal);
-        if (!state || signal.aborted) return;
+        const page = pageRequests;
+        const { signal } = page.controller;
+        const shares = shareCountFor(postId);
+        if (shares.confirmed || shares.pending) setCount(context.shareCount, shares.confirmed + shares.pending);
+        queueShareWork(shares, async () => {
+            if (signal.aborted && !trackView) return;
+            // A failed response may follow a committed view. Only the read is safe to repeat.
+            let snapshot = readPageState(context, page);
+            let state = await snapshot.response;
+            if (signal.aborted) return;
+            if (!state && trackView) {
+                snapshot = readPageState({ ...context, trackView: false }, page);
+                state = await snapshot.response;
+            }
+            if (!state || signal.aborted) return;
 
-        setCount(context.viewsCount, state.views);
-        if (shareRevision === shareRevisions.get(postId)) setCount(context.shareCount, state.shares);
-        if (likeRevision !== likeRevisions.get(postId)) return;
-        if (localStorage.getItem(pendingLikeKey(postId)) === '1') {
-            const desired = desiredLikes.get(postId) ?? liked;
-            const serverLiked = Boolean(state.liked);
-            setCount(context.likeCount, Number(state.likes ?? 0) + (desired === serverLiked ? 0 : desired ? 1 : -1));
-            void syncLike(context);
-        } else {
-            applyLike(context, state);
-        }
+            setCount(context.viewsCount, state.views);
+            if (typeof state.shares === 'number') {
+                shares.confirmed = Math.max(shares.confirmed, state.shares);
+                setCount(context.shareCount, shares.confirmed + shares.pending);
+            }
+            const confirmedLike = confirmedLikes.get(postId);
+            const likeState = confirmedLike && confirmedLike !== snapshot.confirmedLike ? confirmedLike : state;
+            if (localStorage.getItem(pendingLikeKey(postId)) === '1') {
+                renderPendingLike(context, likeState, desiredLikes.get(postId) ?? liked);
+                if (!likeRetryTimers.has(postId)) void syncLike(context);
+            } else {
+                applyLike(context, likeState);
+            }
+        });
     };
 
     const syncLike = async (context: EngagementContext) => {
@@ -357,13 +399,19 @@
                 const target = desiredLikes.get(postId) ?? false;
                 const state = await postAction(apiBase, postId, { action: 'like', liked: target });
                 if (!state) throw new Error('like-sync-failed');
-                if ((desiredLikes.get(postId) ?? false) !== target) continue;
+                const confirmed = { ...state, liked: state.liked ?? target };
+                confirmedLikes.set(postId, confirmed);
+                const desired = desiredLikes.get(postId) ?? false;
+                if (desired !== target) {
+                    for (const surface of allContextsForPost(postId)) renderPendingLike(surface, confirmed, desired);
+                    continue;
+                }
 
                 localStorage.removeItem(pendingLikeKey(postId));
-                const serverLiked = typeof state.liked === 'boolean' ? state.liked : target;
+                const serverLiked = confirmed.liked;
                 desiredLikes.set(postId, serverLiked);
                 localStorage.setItem(likedKey(postId), serverLiked ? '1' : '0');
-                for (const surface of allContextsForPost(postId)) applyLike(surface, state);
+                for (const surface of allContextsForPost(postId)) applyLike(surface, confirmed);
             }
         } catch {
             likeRetryTimers.set(postId, window.setTimeout(() => void syncLike(context), 4000));
@@ -375,7 +423,6 @@
     const optimisticLike = (context: EngagementContext) => {
         const currentLiked = context.likeButton?.getAttribute('aria-pressed') === 'true';
         const nextLiked = !currentLiked;
-        likeRevisions.set(context.postId, (likeRevisions.get(context.postId) ?? 0) + 1);
         desiredLikes.set(context.postId, nextLiked);
         localStorage.setItem(likedKey(context.postId), nextLiked ? '1' : '0');
         localStorage.setItem(pendingLikeKey(context.postId), '1');
@@ -477,22 +524,29 @@
     };
 
     const recordShare = (context: EngagementContext) => {
-        const { postId } = context;
-        shareRevisions.set(postId, (shareRevisions.get(postId) ?? 0) + 1);
-        for (const surface of allContextsForPost(context.postId)) {
-            setCount(surface.shareCount, countFrom(surface.shareCount) + 1);
-        }
-
-        if (!context.apiBase) {
-            localStorage.setItem(localSharesKey(context.postId), String(countFrom(context.shareCount)));
+        const { postId, apiBase } = context;
+        if (!apiBase) {
+            const total = countFrom(context.shareCount) + 1;
+            for (const surface of allContextsForPost(postId)) setCount(surface.shareCount, total);
+            localStorage.setItem(localSharesKey(postId), String(total));
             return;
         }
 
-        void postAction(context.apiBase, context.postId, { action: 'share' }).then((state) => {
-            if (typeof state?.shares !== 'number') return;
+        const shares = shareCountFor(postId);
+        const renderShares = () => {
             for (const surface of allContextsForPost(postId)) {
-                setCount(surface.shareCount, Math.max(countFrom(surface.shareCount), state.shares));
+                setCount(surface.shareCount, shares.confirmed + shares.pending);
             }
+        };
+        shares.pending += 1;
+        renderShares();
+        queueShareWork(shares, async () => {
+            const state = await postAction(apiBase, postId, { action: 'share' });
+            shares.pending -= 1;
+            if (typeof state?.shares === 'number') {
+                shares.confirmed = Math.max(shares.confirmed, state.shares);
+            }
+            renderShares();
         });
     };
 
@@ -627,10 +681,8 @@
             if (activeShare) closeShareDialog(false);
             window.clearTimeout(copyResetTimer);
             window.clearTimeout(toastTimer);
-            pageRequests.abort();
-            pageRequests = new AbortController();
-            pageReads.clear();
-            pageViews.clear();
+            pageRequests.controller.abort();
+            pageRequests = createPageRequests();
         });
     }
 

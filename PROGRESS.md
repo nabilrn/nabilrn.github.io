@@ -231,3 +231,10 @@ The Chromium API fixture intercepted all engagement requests. No production API 
 The fixture exercised a rapid like and unlike, preserving the two intended boolean requests. The baseline briefly rendered 2.1 likes from a compact 1.1K label, and the candidate kept the correct 1.1K value through the change. Repeated initialization on the same article sent no extra request. The homepage sent two card reads and one summary request, and the analytics beacon executed once through SPA navigation.
 
 All measured homepage panel bounds matched at 19 viewport sizes. The same 50 homepage screenshot pairs from PR #38 matched pixel for pixel. Another 12 pairs of feed controls, article docks, and shared dialogs also matched on mobile and desktop in both themes, with identical fixture counts and a common preview URL in the dialog. Astro checks, build, asset validation, the 16 Node regressions, and the CI accessibility audit passed. [PR #39](https://github.com/nabilrn/nabilrn.github.io/pull/39)
+
+### Review follow-up
+
+- Reproduced the hydration regressions reported by CodeRabbit and Codex. An early like stayed at 1 after the read returned 100, and a failed early share hid the server total of 75.
+- Reconciled pending likes against the read's confirmed count and liked state. A delayed read keeps a newer confirmed write, and hydration respects the existing retry backoff.
+- Separated confirmed shares from pending increments. Reads and share writes are ordered per post so a snapshot cannot double-count a pending increment. A failed write removes its optimistic increment without replaying the mutation. The request may wait for an in-flight read or share for the same post, while the UI still responds immediately.
+- Added six deterministic controller tests to CI, covering failed writes, delayed snapshots, rapid reversals, same-post queueing and repeat initialization. The changes leave the existing markup and styles in place.
