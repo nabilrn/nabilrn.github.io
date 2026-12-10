@@ -5,7 +5,7 @@ Canonical scope and detailed checklists: [docs/optimization-plan.md](docs/optimi
 | Phase | State | Next action |
 |---|---|---|
 | 1 Asset self-hosting | Verified locally | Obtain university media reuse permission |
-| 2 Frontend performance | PR #37 deployed. Homepage rendering follow-up in local verification | Compare paired Chromium and Lighthouse results, then review the rendering PR |
+| 2 Frontend performance | PR #37 deployed. [PR #38](https://github.com/nabilrn/nabilrn.github.io/pull/38) reduced style and layout in all benchmark pairs | Review PR #38 and track the remaining Lighthouse and TBT targets |
 | 3 Metrics Worker deployment | Local readiness verified. Production blocked | Confirm token scope, rate-limit namespace IDs and quota, then authorize manual workflow dispatch |
 | 4 Database efficiency | Corrections passed local SQLite and Wrangler D1/KV | Run production read-only inventory and verify backups before authorizing Worker rollout |
 | 5 Cloudflare edge | One live Web Analytics beacon verified. December 8–9 RUM supplied | Compare field results after release |
