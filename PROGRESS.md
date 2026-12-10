@@ -162,3 +162,33 @@ Three cold and warm pairs per device used the same 450 ms campus image fixture, 
 The photo hit the browser cache in all 12 warm runs. Desktop used four fonts and mobile two in each run. Mobile warm candidate LCP ranged from 0.63 to 3.76 seconds, so the warm median difference needs more samples to interpret. These are synthetic results.
 
 The site build, Cloudflare asset verification, Astro checks, 16 Node regression tests and the GitHub accessibility audit passed. The build contains 106 static assets. The pull request is the review checkpoint.
+
+## 2026-12-09 — homepage rendering follow-up
+
+- Started `codex/homepage-rendering-profile` from deployed main `6a014ff40c1e595dd5d3642eebce6c62f3e0c1a4`, which includes PR #37.
+- Chromium's instrumented baseline trace on a 412×823 viewport at 4× CPU throttling showed three expensive document-root layout passes during startup (2,732, 2,664 and 1,768 ms). These are trace timings with invalidation and stack collection enabled. They identified where to look rather than supplying the benchmark medians. Isolating the contribution and education panels each removed much of that work. Both participate in the intrinsic sizing of the nested, single-column board grids. A CSS-only probe replacing the three outer stacked grids with block flow reduced combined style and layout time from 9.57 s to 0.95 s with matching panel geometry. The final comparison uses separate, uninstrumented browser runs.
+- The stacked board now uses normal block flow. For wide landscape viewports, a flex column keeps the original row split and the two existing column grids. The first prototype used default grid stretch for the outer rows and made desktop Lighthouse style and layout slower, from 1,768 to 2,976 ms across five cold pairs. Replaced that variant after isolated desktop probes of the flex rows measured 1,075 ms combined style and layout, compared with 1,869 ms for the first prototype. The waterfall tracks are positioned inside their existing clipped columns so their repeated sequences stay out of grid sizing. Their transforms, direction, timing, masks and hover behavior are preserved.
+- In the desktop interaction trace, the display-frame functions compiled as `G` and `U` map to `springShift` and `paintGradient` in `nrMarkController.ts`. The first handles the spring geometry and the second moves the radial gradient. The spring repeatedly parsed SVG data attributes and repainted identical positions. The candidate parses the coordinates once and skips redundant paints and settled spring starts. The motion constants and rendered paths are preserved.
+- A controlled NR comparison advanced the same 936 frame callbacks through 12 press and release cycles per run. Across five alternating pairs, median time to run the callbacks fell from 190 to 123 ms, and SVG writes fell from 41,184 to 40,176. Both revisions reached the same press transform and returned to exactly the same paths at rest. This isolates the animation's DOM work from browser painting.
+
+### Final cold Lighthouse comparison
+
+Baseline `6a014ff` and candidate `08c9edc` each ran five times per device in Chromium 156 and Lighthouse 13.7.0. Both were local production builds with the engagement API disabled and the real university and Web Analytics request URLs. Every run started with cold storage. The order alternated which build went first in each pair. Both used the same Lighthouse presets, with 4× simulated CPU slowdown on mobile and 1× on desktop.
+
+| Median | Mobile baseline | Mobile candidate | Desktop baseline | Desktop candidate |
+|---|---:|---:|---:|---:|
+| Performance score | 71 | 80 | 75 | 84 |
+| Style and layout | 5,597 ms | 1,789 ms | 1,902 ms | 1,061 ms |
+| Total blocking time | 2,318 ms | 824 ms | 555 ms | 357 ms |
+| LCP | 2.08 s | 2.08 s | 1.10 s | 1.11 s |
+| CLS | 0 | 0 | 0.00029 | 0.00029 |
+
+The candidate improved score, style and layout time, and total blocking time in all five pairs on both devices. Median style and layout time fell 68% on mobile and 44% on desktop. Candidate scores ranged from 78–83 mobile and 80–93 desktop. Desktop TBT fell below 200 ms in two of five runs, and all candidate LCP and CLS samples met their thresholds. The Lighthouse 95+ and median TBT below 200 ms targets remain open. These are synthetic results.
+
+Panel bounds matched at 19 distinct viewport sizes across the geometry sweeps, including breakpoints and 3840×2160. At five viewport sizes in both themes, all 50 matching screenshot pairs of the waterfall, NR panel, Dino viewport, education photo, and experience panel were pixel-identical under fixed time and reduced motion. GitHub's Astro check, production build, asset validation, 16 Node regression tests and accessibility audit passed. [PR #38](https://github.com/nabilrn/nabilrn.github.io/pull/38)
+
+### SPA and interaction verification
+
+- Traced the homepage → blog → homepage Astro navigation on mobile and desktop. The experience rail's `updateOverflowState` ResizeObserver ran once on homepage initialization and once on return. The observed callbacks took at most 0.4 ms in the traced navigations. With the expensive work attributed to grid sizing, the existing observer and read/write timing were retained.
+- Verified waterfall motion and desktop hover, contribution tooltip keyboard focus, search, theme switching, Dino start and pause with audio initialized, and one Web Analytics beacon execution through SPA return. Both revisions produced three pre-existing lexical redeclaration errors from the blog's legacy per-card inline script. The active shared dialogs opened from all blog cards and closed with Escape in both revisions. The PR keeps the existing engagement implementation and request behavior.
+- The PR is the review checkpoint. Frontend deployment is pending release approval.
