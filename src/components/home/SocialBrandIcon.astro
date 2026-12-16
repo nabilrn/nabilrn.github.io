@@ -32,9 +32,18 @@ const simplePaths = {
         {name === 'github' && <BrandIcon name="github" size={size} />}
         {name === 'linkedin' && <BrandIcon name="linkedin" size={size} />}
         {name === 'x' && <BrandIcon name="x" size={size} />}
-        {(name === 'gmail' || name === 'threads') && (
+        {name === 'threads' && (
             <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d={name === 'gmail' ? simplePaths.gmail : simplePaths.threads} />
+                <path d={simplePaths.threads} />
+            </svg>
+        )}
+        {name === 'gmail' && (
+            <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M1.636 21h3.819v-9.27L0 7.64v11.726C0 20.27.732 21 1.636 21Z" />
+                <path fill="#34A853" d="M18.545 21h3.819C23.268 21 24 20.27 24 19.366V7.64l-5.455 4.09V21Z" />
+                <path fill="#FBBC04" d="M18.545 4.64v7.09L24 7.64V5.457c0-2.023-2.309-3.178-3.927-1.964l-1.528 1.147Z" />
+                <path fill="#EA4335" d="M5.455 11.73V4.64L12 9.548l6.545-4.908v7.09L12 16.64l-6.545-4.91Z" />
+                <path fill="#C5221F" d="M0 5.457V7.64l5.455 4.09V4.64L3.927 3.493C2.309 2.28 0 3.434 0 5.457Z" />
             </svg>
         )}
     </span>
@@ -70,24 +79,16 @@ const simplePaths = {
         color: #0a66c2;
     }
 
-    [data-brand='gmail'] .social-brand-color {
-        color: #ea4335;
-    }
-
-    [data-brand='github'] .social-brand-color {
-        color: #3fb950;
-    }
-
-    [data-brand='x'] .social-brand-color {
-        color: #1d9bf0;
-    }
-
+    [data-brand='github'] .social-brand-color,
+    [data-brand='x'] .social-brand-color,
     [data-brand='threads'] .social-brand-color {
-        color: #e1306c;
+        color: #ffffff;
     }
 
-    :global(html[data-theme='light']) [data-brand='github'] .social-brand-color {
-        color: #1f883d;
+    :global(html[data-theme='light']) [data-brand='github'] .social-brand-color,
+    :global(html[data-theme='light']) [data-brand='x'] .social-brand-color,
+    :global(html[data-theme='light']) [data-brand='threads'] .social-brand-color {
+        color: #000000;
     }
 
     :global(.social-links a:hover) .social-brand-mono,
@@ -99,36 +100,6 @@ const simplePaths = {
     :global(.social-links a:hover) .social-brand-color,
     :global(.social-links a:focus-visible) .social-brand-color {
         opacity: 1;
-        transform: scale(1.04);
-    }
-
-    :global(.avatar-contact)::after {
-        content: 'Send me an email';
-        position: absolute;
-        z-index: 40;
-        right: 0;
-        bottom: calc(100% + 8px);
-        width: max-content;
-        padding: 4px 7px;
-        border: 1px solid var(--border-strong);
-        border-radius: 5px;
-        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
-        color: var(--text);
-        font-family: var(--font-sans);
-        font-size: 9px;
-        font-weight: 450;
-        line-height: 1.2;
-        letter-spacing: 0;
-        white-space: nowrap;
-        pointer-events: none;
-        opacity: 0;
-        transform: translateY(3px);
-        transition: opacity 120ms ease, transform 120ms ease;
-    }
-
-    :global(.avatar-contact:hover)::after,
-    :global(.avatar-contact:focus-visible)::after {
-        opacity: 1;
-        transform: translateY(0);
+        transform: scale(1.06);
     }
 </style>

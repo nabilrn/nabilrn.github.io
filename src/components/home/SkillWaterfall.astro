@@ -33,8 +33,8 @@ const tracks: SkillTrack[] = [
         items: [
             { label: 'Go', source: 'simple', slug: 'go', color: '#00ADD8' },
             { label: 'Node.js', source: 'simple', slug: 'nodedotjs', color: '#5FA04E' },
-            { label: 'Express', source: 'simple', slug: 'express', color: '#68A063' },
-            { label: 'Fastify', source: 'simple', slug: 'fastify', color: '#00B4D8' },
+            { label: 'Express', source: 'simple', slug: 'express' },
+            { label: 'Fastify', source: 'simple', slug: 'fastify' },
             { label: 'Hono', source: 'simple', slug: 'hono', color: '#E36002' },
             { label: 'PostgreSQL', source: 'simple', slug: 'postgresql', color: '#4169E1' },
             { label: 'Redis', source: 'simple', slug: 'redis', color: '#FF4438' },
@@ -47,7 +47,7 @@ const tracks: SkillTrack[] = [
         items: [
             { label: 'TypeScript', source: 'simple', slug: 'typescript', color: '#3178C6' },
             { label: 'React', source: 'simple', slug: 'react', color: '#61DAFB' },
-            { label: 'Next.js', source: 'simple', slug: 'nextdotjs', color: '#38BDF8' },
+            { label: 'Next.js', source: 'simple', slug: 'nextdotjs' },
             { label: 'Svelte', source: 'simple', slug: 'svelte', color: '#FF3E00' },
             { label: 'Astro', source: 'simple', slug: 'astro', color: '#BC52EE' },
             { label: 'Flutter', source: 'simple', slug: 'flutter', color: '#02569B', scale: 0.92 },
@@ -90,9 +90,9 @@ const tracks: SkillTrack[] = [
             { label: 'Claude', source: 'lobe', slug: 'claude', colorAsset: true },
             { label: 'Claude Code', source: 'lobe', slug: 'claudecode', colorAsset: true, scale: 0.96 },
             { label: 'Antigravity', source: 'lobe', slug: 'antigravity', colorAsset: true },
-            { label: 'OpenCode', source: 'lobe', slug: 'opencode', color: '#F59E0B' },
-            { label: 'Cursor', source: 'lobe', slug: 'cursor', color: '#3B82F6' },
-            { label: 'GitHub Copilot', source: 'lobe', slug: 'githubcopilot', color: '#8B5CF6', scale: 1.04 },
+            { label: 'OpenCode', source: 'lobe', slug: 'opencode' },
+            { label: 'Cursor', source: 'lobe', slug: 'cursor' },
+            { label: 'GitHub Copilot', source: 'lobe', slug: 'githubcopilot', scale: 1.04 },
         ],
     },
 ];
@@ -231,7 +231,7 @@ const skillClassFor = (item: SkillItem) =>
     }
 
     .skill-item {
-        --brand-color: var(--text);
+        --brand-color: var(--accent-hover);
         --icon-scale: 1;
         --skill-color-icon: none;
         position: relative;

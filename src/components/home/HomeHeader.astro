@@ -155,7 +155,7 @@ const blogPath = '/blog/';
 
     .home-greeting:hover,
     .home-greeting:focus-visible {
-        color: #f59e0b;
+        color: var(--accent-hover);
         transform: rotate(-.6deg) translateY(-1px);
         outline: none;
     }
@@ -299,7 +299,7 @@ const blogPath = '/blog/';
 
     .home-nav-link:hover,
     .home-nav-link:focus-visible {
-        color: #f38020;
+        color: var(--accent-hover);
         outline: none;
     }
 
@@ -325,14 +325,14 @@ const blogPath = '/blog/';
 
     .header-search:hover,
     .header-search:focus-visible {
-        color: #38bdf8;
+        color: var(--accent-hover);
         outline: none;
     }
 
     .header-search:hover kbd,
     .header-search:focus-visible kbd {
-        border-color: color-mix(in srgb, #38bdf8 55%, var(--border));
-        color: #38bdf8;
+        border-color: var(--border-strong);
+        color: var(--accent-hover);
     }
 
     .header-search svg {

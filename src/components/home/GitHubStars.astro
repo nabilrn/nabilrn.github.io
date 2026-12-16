@@ -135,8 +135,13 @@ const initialLabel = new Intl.NumberFormat('en', {
 
     .github-stars:hover,
     .github-stars:focus-visible {
-        color: #e3b341;
+        color: var(--accent-hover);
         outline: none;
+    }
+
+    .github-stars:hover .github-stars-count,
+    .github-stars:focus-visible .github-stars-count {
+        color: #e3b341;
     }
 
     .github-stars::after {
@@ -168,8 +173,8 @@ const initialLabel = new Intl.NumberFormat('en', {
         transform: translateY(0);
     }
 
-    :global(html[data-theme='light']) .github-stars:hover,
-    :global(html[data-theme='light']) .github-stars:focus-visible {
+    :global(html[data-theme='light']) .github-stars:hover .github-stars-count,
+    :global(html[data-theme='light']) .github-stars:focus-visible .github-stars-count {
         color: #b45309;
     }
 
