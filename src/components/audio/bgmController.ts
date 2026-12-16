@@ -44,7 +44,10 @@ const setToggleState = (playing: boolean) => {
 	document.querySelectorAll<HTMLElement>('[data-bgm-toggle]').forEach((toggle) => {
 		toggle.setAttribute('aria-pressed', String(playing));
 		const nextLabel = playing ? toggle.dataset.pauseLabel : toggle.dataset.playLabel;
-		if (nextLabel) toggle.setAttribute('aria-label', nextLabel);
+		if (nextLabel) {
+			toggle.setAttribute('aria-label', nextLabel);
+			if ('tooltip' in toggle.dataset) toggle.dataset.tooltip = nextLabel;
+		}
 	});
 };
 
@@ -138,44 +141,64 @@ const ensureAudioGraph = async () => {
 	if (context.state === 'suspended') await context.resume();
 };
 
-const playKeyboardTick = () => {
+const playKeyboardTick = async (event?: Event) => {
 	try {
+		const phase = event instanceof CustomEvent && event.detail?.phase === 'up' ? 'up' : 'down';
 		const context = ensureAudioContext();
-		if (context.state === 'suspended') void context.resume();
-		const now = context.currentTime + 0.004;
-		const length = Math.max(1, Math.floor(context.sampleRate * 0.018));
+		if (context.state !== 'running') {
+			await context.resume();
+		}
+		const now = context.currentTime + 0.003;
+		const isDown = phase === 'down';
+		const durationSec = isDown ? 0.032 : 0.02;
+		const length = Math.max(1, Math.floor(context.sampleRate * durationSec));
 		const buffer = context.createBuffer(1, length, context.sampleRate);
 		const channel = buffer.getChannelData(0);
 		for (let index = 0; index < length; index += 1) {
-			const envelope = Math.exp(-index / Math.max(1, length * 0.17));
+			const envelope = Math.exp(-index / Math.max(1, length * (isDown ? 0.22 : 0.16)));
 			channel[index] = (Math.random() * 2 - 1) * envelope;
 		}
 
+		// Layer 1: crisp tactile mechanical switch click transient
 		const noise = context.createBufferSource();
 		noise.buffer = buffer;
 		const filter = context.createBiquadFilter();
 		filter.type = 'bandpass';
-		filter.frequency.setValueAtTime(2050, now);
-		filter.Q.setValueAtTime(0.72, now);
+		filter.frequency.setValueAtTime(isDown ? 2600 : 3400, now);
+		filter.Q.setValueAtTime(isDown ? 1.05 : 1.35, now);
 		const tickGain = context.createGain();
 		tickGain.gain.setValueAtTime(0.0001, now);
-		tickGain.gain.exponentialRampToValueAtTime(0.09, now + 0.0012);
-		tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.021);
+		tickGain.gain.exponentialRampToValueAtTime(isDown ? 0.46 : 0.2, now + 0.0012);
+		tickGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 		noise.connect(filter).connect(tickGain).connect(context.destination);
 		noise.start(now);
-		noise.stop(now + 0.024);
+		noise.stop(now + durationSec + 0.004);
 
+		// Layer 2: sharp keycap snap impulse
+		const snap = context.createOscillator();
+		const snapGain = context.createGain();
+		snap.type = 'sine';
+		snap.frequency.setValueAtTime(isDown ? 1480 : 1850, now);
+		snap.frequency.exponentialRampToValueAtTime(isDown ? 380 : 620, now + 0.018);
+		snapGain.gain.setValueAtTime(0.0001, now);
+		snapGain.gain.exponentialRampToValueAtTime(isDown ? 0.22 : 0.09, now + 0.001);
+		snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
+		snap.connect(snapGain).connect(context.destination);
+		snap.start(now);
+		snap.stop(now + 0.022);
+
+		// Layer 3: warm mechanical housing thock
 		const body = context.createOscillator();
 		const bodyGain = context.createGain();
 		body.type = 'triangle';
-		body.frequency.setValueAtTime(220, now + 0.001);
-		body.frequency.exponentialRampToValueAtTime(128, now + 0.038);
+		body.frequency.setValueAtTime(isDown ? 255 : 310, now + 0.001);
+		body.frequency.exponentialRampToValueAtTime(isDown ? 98 : 165, now + (isDown ? 0.048 : 0.028));
 		bodyGain.gain.setValueAtTime(0.0001, now + 0.001);
-		bodyGain.gain.exponentialRampToValueAtTime(0.026, now + 0.004);
-		bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.044);
+		bodyGain.gain.exponentialRampToValueAtTime(isDown ? 0.34 : 0.13, now + 0.0035);
+		bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + (isDown ? 0.052 : 0.032));
 		body.connect(bodyGain).connect(context.destination);
 		body.start(now + 0.001);
-		body.stop(now + 0.046);
+		body.stop(now + (isDown ? 0.056 : 0.035));
 	} catch {
 		// Decorative feedback must never block NR interaction or playback.
 	}
@@ -261,7 +284,9 @@ if (!portfolioWindow.__portfolioBgmControllerBound) {
 		void togglePlayback();
 	});
 
-	document.addEventListener('portfolio:bgm-tick', playKeyboardTick);
+	document.addEventListener('portfolio:bgm-tick', (event) => {
+		void playKeyboardTick(event);
+	});
 
 	document.addEventListener('astro:page-load', syncPresenters);
 	document.addEventListener('visibilitychange', () => {

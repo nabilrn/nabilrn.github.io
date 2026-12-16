@@ -25,6 +25,11 @@ database_name = "portfolio-metrics"
 database_id = "95fdffb0-37a1-45c5-a108-786c95d50188"
 migrations_dir = "migrations"
 
+# R2 bucket for portfolio media (assets.nabilrn.space) and nightly D1 JSON backups.
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "portfolio-assets"
+
 # Read-only compatibility binding for the old KV namespace.
 # The worker lazily seeds existing post counters / visitor like+view state into D1.
 # Remove this binding only after D1 has been verified in production.

@@ -1,6 +1,7 @@
 ---
-import '@fontsource-variable/inter';
-import '@fontsource-variable/jetbrains-mono';
+import '../styles/fonts.css';
+import interLatinUrl from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import jetbrainsMonoLatinUrl from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url';
 import { ClientRouter } from 'astro:transitions';
 import SiteShell from './SiteShell.astro';
 import { authorName, getSiteContent, siteUrl } from '../data/siteContent';
@@ -164,6 +165,8 @@ const siteNavigationJson = JSON.stringify({
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preload" as="font" type="font/woff2" href={interLatinUrl} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={jetbrainsMonoLatinUrl} crossorigin />
     <slot name="head" />
     <script is:inline>
       (() => {

@@ -74,10 +74,20 @@ const simplePaths = {
         color: #ea4335;
     }
 
-    [data-brand='github'] .social-brand-color,
-    [data-brand='x'] .social-brand-color,
+    [data-brand='github'] .social-brand-color {
+        color: #3fb950;
+    }
+
+    [data-brand='x'] .social-brand-color {
+        color: #1d9bf0;
+    }
+
     [data-brand='threads'] .social-brand-color {
-        color: var(--text);
+        color: #e1306c;
+    }
+
+    :global(html[data-theme='light']) [data-brand='github'] .social-brand-color {
+        color: #1f883d;
     }
 
     :global(.social-links a:hover) .social-brand-mono,

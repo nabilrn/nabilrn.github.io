@@ -47,7 +47,7 @@ const initialLabel = new Intl.NumberFormat('en', {
     data-github-stars
     data-repo={repo}
     data-api-base={apiBase}
-    title={`${initialStars.toLocaleString('en')} GitHub stars`}
+    data-tooltip={`${initialStars.toLocaleString('en')} GitHub stars · view repo`}
     aria-label={`${initialStars.toLocaleString('en')} GitHub stars — view source repository`}
 >
     <BrandIcon name="github" size={15} />
@@ -76,7 +76,7 @@ const initialLabel = new Intl.NumberFormat('en', {
             const render = (count) => {
                 const safeCount = Number.isFinite(count) ? count : 0;
                 countNode.textContent = format(safeCount);
-                root.setAttribute('title', `${safeCount.toLocaleString('en')} GitHub stars`);
+                root.setAttribute('data-tooltip', `${safeCount.toLocaleString('en')} GitHub stars · view repo`);
                 root.setAttribute('aria-label', `${safeCount.toLocaleString('en')} GitHub stars — view source repository`);
             };
 
@@ -119,6 +119,7 @@ const initialLabel = new Intl.NumberFormat('en', {
 
 <style>
     .github-stars {
+        position: relative;
         min-height: 30px;
         display: inline-flex;
         align-items: center;
@@ -132,8 +133,44 @@ const initialLabel = new Intl.NumberFormat('en', {
         transition: color 140ms ease;
     }
 
-    .github-stars:hover {
+    .github-stars:hover,
+    .github-stars:focus-visible {
+        color: #e3b341;
+        outline: none;
+    }
+
+    .github-stars::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        right: 0;
+        top: calc(100% + 7px);
+        z-index: 40;
+        width: max-content;
+        padding: 4px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
         color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(-3px);
+        transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .github-stars:hover::after,
+    .github-stars:focus-visible::after {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    :global(html[data-theme='light']) .github-stars:hover,
+    :global(html[data-theme='light']) .github-stars:focus-visible {
+        color: #b45309;
     }
 
     .github-stars-count {

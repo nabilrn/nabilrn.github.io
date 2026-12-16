@@ -189,9 +189,12 @@
 
     const renderLiked = (button: HTMLButtonElement | null, liked: boolean, animate = false) => {
         if (!button) return;
-        button.classList.toggle('liked', liked);
-        button.classList.toggle('is-liked', liked);
-        button.setAttribute('aria-pressed', String(liked));
+        const alreadyLiked = button.getAttribute('aria-pressed') === 'true';
+        if (alreadyLiked !== liked) {
+            button.classList.toggle('liked', liked);
+            button.classList.toggle('is-liked', liked);
+            button.setAttribute('aria-pressed', String(liked));
+        }
         if (!animate || !liked || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         button.classList.remove('bursting');
         void button.offsetWidth;
@@ -273,8 +276,8 @@
         button.type = 'button';
         button.className = 'tweet-metric tweet-action tweet-like-action';
         button.dataset.homeLike = postId;
+        button.dataset.metricTooltip = 'Like post';
         button.setAttribute('aria-pressed', 'false');
-        button.title = 'Like post';
         const icon = metric.querySelector('svg')?.outerHTML ?? '';
         const count = metric.querySelector<HTMLElement>('[data-blog-likes]')?.textContent ?? '0';
         button.innerHTML = `<span class="sr-only">Like post: </span><span class="heart-shell" aria-hidden="true">${icon}</span><span data-blog-likes>${count}</span>`;
@@ -287,9 +290,9 @@
         button.type = 'button';
         button.className = 'tweet-metric tweet-action tweet-share-action';
         button.dataset.homeShare = postId;
+        button.dataset.metricTooltip = 'Share post';
         button.setAttribute('aria-haspopup', 'dialog');
         button.setAttribute('aria-expanded', 'false');
-        button.title = 'Share post';
         button.innerHTML = `
             <span class="sr-only">Share post: </span>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -305,17 +308,13 @@
     };
 
     const initializeHomePost = (post: HTMLElement) => {
-        if (post.dataset.homeEngagementReady === 'true') return;
+        if (hydratedRoots.has(post)) return;
         const postId = post.dataset.blogPostId?.trim();
         const engagement = post.querySelector<HTMLElement>('.tweet-engagement');
         const link = post.querySelector<HTMLAnchorElement>('.tweet-copy[href]');
-        const region = post.closest<HTMLElement>('.latest-blog-region[data-blog-metrics-api]');
         if (!postId || !engagement || !link) return;
 
-        post.dataset.homeEngagementReady = 'true';
-        post.dataset.engagementTitle = link.querySelector('strong')?.textContent?.trim() || document.title;
-        post.dataset.engagementUrl = new URL(link.getAttribute('href') || '/', location.origin).toString();
-        post.dataset.engagementApi = normalizeApiBase(region?.dataset.blogMetricsApi);
+        hydratedRoots.add(post);
 
         const existingLikeMetric = Array.from(engagement.querySelectorAll<HTMLElement>('.tweet-metric'))
             .find((metric) => metric.querySelector('[data-blog-likes]'));
@@ -926,6 +925,7 @@
 
     .home-redesign .tweet-engagement { gap: 8px; }
     .home-redesign .tweet-metric {
+        position: relative;
         min-height: 24px;
         padding: 0 3px;
         gap: 5px;
@@ -933,6 +933,40 @@
         background: transparent;
         font-size: 8.5px;
         line-height: 1;
+        transition: color 130ms ease, background-color 130ms ease, transform 130ms ease;
+    }
+
+    .home-redesign .tweet-metric[data-metric-tooltip]::after {
+        content: attr(data-metric-tooltip);
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 6px);
+        z-index: 30;
+        width: max-content;
+        padding: 4px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, 3px);
+        transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .home-redesign .tweet-metric[data-metric-tooltip]:hover::after,
+    .home-redesign .tweet-metric[data-metric-tooltip]:focus-visible::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+
+    .home-redesign .tweet-metric:not(button):hover {
+        color: #22c55e;
     }
 
     .home-redesign .tweet-metric svg {
@@ -952,10 +986,19 @@
 
     .home-redesign button.tweet-metric:hover,
     .home-redesign button.tweet-metric:focus-visible {
-        color: var(--text);
         background: color-mix(in srgb, var(--surface-2) 72%, transparent);
         transform: translateY(-1px);
         outline: none;
+    }
+
+    .home-redesign .tweet-like-action:hover,
+    .home-redesign .tweet-like-action:focus-visible {
+        color: #f91880;
+    }
+
+    .home-redesign .tweet-share-action:hover,
+    .home-redesign .tweet-share-action:focus-visible {
+        color: #1d9bf0;
     }
 
     .home-redesign .tweet-like-action .heart-shell {

@@ -119,7 +119,7 @@ const pauseLabel = `Pause ${BGM_TRACK.title} by ${BGM_TRACK.artist}`;
 	>
 		<span>song by</span>
 		<strong>{BGM_TRACK.artistJp} / {BGM_TRACK.artist}</strong>
-		<span aria-hidden="true">↗</span>
+		<span class="nr-song-tooltip" role="tooltip">Open {BGM_TRACK.artist} on YouTube</span>
 	</a>
 </div>
 
@@ -244,6 +244,33 @@ const pauseLabel = `Pause ${BGM_TRACK.title} by ${BGM_TRACK.artist}`;
 	.nr-song-credit:hover, .nr-song-credit:focus-visible { color: color-mix(in srgb, var(--text) 72%, var(--bg)); transform: translateY(-1px); }
 	.nr-song-credit:hover strong, .nr-song-credit:focus-visible strong { color: var(--text); }
 	.nr-song-credit:focus-visible { outline: 1px solid color-mix(in srgb, var(--text) 38%, transparent); outline-offset: 4px; }
+	.nr-song-tooltip {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 7px);
+		z-index: 15;
+		width: max-content;
+		padding: 4px 7px;
+		border: 1px solid var(--border-strong);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		color: var(--text);
+		font-family: var(--font-sans);
+		font-size: 9px;
+		font-weight: 450;
+		line-height: 1.2;
+		letter-spacing: 0;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transform: translateY(3px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+	.nr-song-credit:hover .nr-song-tooltip,
+	.nr-song-credit:focus-visible .nr-song-tooltip {
+		opacity: 1;
+		transform: translateY(0);
+	}
 
 	:global(html[data-bgm-state='playing']) .nr-stage {
 		--nr-pattern: color-mix(in oklab, var(--nr-foreground) 18%, var(--nr-background));

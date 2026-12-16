@@ -80,10 +80,12 @@
 
     const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
     const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
-    document.querySelectorAll('[data-global-search-shortcut]').forEach((node) => {
-      node.textContent = shortcutLabel;
-      node.closest('button')?.setAttribute('aria-label', `Search portfolio, ${shortcutLabel}`);
-    });
+    if (isMac) {
+      document.querySelectorAll('[data-global-search-shortcut]').forEach((node) => {
+        if (node.textContent !== shortcutLabel) node.textContent = shortcutLabel;
+        node.closest('button')?.setAttribute('aria-label', `Search portfolio, ${shortcutLabel}`);
+      });
+    }
 
     const setStatus = (message: string) => {
       status.textContent = message;

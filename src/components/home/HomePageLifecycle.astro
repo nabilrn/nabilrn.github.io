@@ -1,13 +1,24 @@
 <script>
     type HourPoint = { hour?: string; views?: number; visitors?: number };
+    type SeriesPoint = { bucket?: string; views?: number; visitors?: number };
+    type AnalyticsRange = '24h' | '7d' | '30d';
     type Summary = {
         generatedAt?: string;
+        range?: string;
+        granularity?: 'hour' | 'day';
+        offset?: number;
+        date?: string;
+        start?: string;
+        end?: string;
+        hasOlder?: boolean;
+        hasNewer?: boolean;
         visitors?: number;
         pageviews?: number;
         topPage?: { path?: string; views?: number };
+        series?: SeriesPoint[];
         last24Hours?: HourPoint[];
     };
-    type ChartPoint = { label: string; views: number; visitors: number };
+    type ChartPoint = { label: string; views: number; visitors: number; drillDate?: string };
 
     const JAKARTA_TIME_ZONE = 'Asia/Jakarta';
     const JAKARTA_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Jakarta%2C%20Indonesia';
@@ -96,6 +107,12 @@
                 `${streakRegion.getAttribute('aria-label') ?? 'Duolingo streak'}, open @bilcikiwir profile`,
             );
             streakRegion.append(hitLink);
+
+            const tooltip = document.createElement('span');
+            tooltip.className = 'profile-link-tooltip';
+            tooltip.textContent = 'Open @bilcikiwir on Duolingo';
+            tooltip.setAttribute('role', 'tooltip');
+            streakRegion.append(tooltip);
         }
     };
 
@@ -194,7 +211,7 @@
     };
 
     const initContributionTooltips = (controller: AbortController) => {
-        const grid = document.querySelector<HTMLElement>('.contribution-grid');
+        const grid = document.querySelector<Element>('.contribution-grid');
         if (!grid) return;
         const tooltip = document.createElement('div');
         tooltip.className = 'contribution-floating-tooltip';
@@ -206,8 +223,8 @@
             tooltip.removeAttribute('role');
             tooltip.setAttribute('aria-hidden', 'true');
         };
-        const showTooltip = (cell: HTMLElement) => {
-            const label = cell.getAttribute('aria-label') || cell.dataset.contributionTooltip;
+        const showTooltip = (cell: Element) => {
+            const label = cell.getAttribute('aria-label') || cell.getAttribute('data-contribution-tooltip');
             if (!label) return;
 
             tooltip.textContent = label;
@@ -226,8 +243,8 @@
             tooltip.style.top = `${top}px`;
         };
 
-        const isDayCell = (node: EventTarget | null): node is HTMLElement =>
-            node instanceof HTMLElement && node.classList.contains('contribution-day') && !node.classList.contains('is-future');
+        const isDayCell = (node: EventTarget | null): node is SVGElement | HTMLElement =>
+            node instanceof Element && node.classList.contains('contribution-day') && !node.classList.contains('is-future');
 
         const options = { capture: true, signal: controller.signal };
         const showCell = ({ target }: Event) => {
@@ -238,22 +255,22 @@
         };
 
         // Roving tabindex keyboard navigation across the 53x7 contribution grid.
-        grid.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (!isDayCell(event.target)) return;
+        grid.addEventListener('keydown', (event: Event) => {
+            if (!(event instanceof KeyboardEvent) || !isDayCell(event.target)) return;
             const step = event.key === 'ArrowRight' ? 7
                 : event.key === 'ArrowLeft' ? -7
                     : event.key === 'ArrowDown' ? 1
                         : event.key === 'ArrowUp' ? -1
                             : 0;
             if (!step) return;
-            const cells = Array.from(grid.querySelectorAll<HTMLElement>('.contribution-day:not(.is-future)'));
+            const cells = Array.from(grid.querySelectorAll<SVGElement | HTMLElement>('.contribution-day:not(.is-future)'));
             const currentIndex = cells.indexOf(event.target);
             if (currentIndex < 0) return;
             const next = cells[Math.max(0, Math.min(cells.length - 1, currentIndex + step))];
             if (!next || next === event.target) return;
             event.preventDefault();
-            event.target.tabIndex = -1;
-            next.tabIndex = 0;
+            event.target.setAttribute('tabindex', '-1');
+            next.setAttribute('tabindex', '0');
             next.focus();
         }, { signal: controller.signal });
 
@@ -299,7 +316,17 @@
         const visitorsEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-visitors]');
         const pageviewsEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-pageviews]');
         const topPageEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-top-page]');
+        const periodEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-period]');
         const sparkEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-spark]');
+        const ticksEl = analyticsRegion.querySelector<HTMLElement>('[data-analytics-ticks]');
+        const rangeButtons = Array.from(analyticsRegion.querySelectorAll<HTMLButtonElement>('[data-analytics-range]'));
+        const prevBtn = analyticsRegion.querySelector<HTMLButtonElement>('[data-analytics-prev]');
+        const nextBtn = analyticsRegion.querySelector<HTMLButtonElement>('[data-analytics-next]');
+
+        let activeRange: AnalyticsRange = '7d';
+        let activeOffset = 0;
+        let activeDate: string | null = null;
+        let fetchSeq = 0;
 
         let tooltip = document.querySelector<HTMLElement>('.analytics-floating-tooltip');
         if (!tooltip) {
@@ -330,39 +357,102 @@
             activeTooltip.style.top = `${Math.max(tip.height + 12, rect.top)}px`;
         };
 
-        const hourlyPoints = (values?: HourPoint[]): ChartPoint[] => (values ?? []).map((item, index) => {
-            const fallback = new Date(Date.now() - (23 - index) * 3_600_000);
-            const parsed = item.hour ? new Date(item.hour) : fallback;
-            const start = Number.isNaN(parsed.getTime()) ? fallback : parsed;
-            const end = new Date(start.getTime() + 3_600_000);
-            return {
-                label: `${dayFormat.format(start)} · ${hourFormat.format(start)}–${hourFormat.format(end)}`,
-                views: Math.max(0, Number(item.views ?? 0)),
-                visitors: Math.max(0, Number(item.visitors ?? 0)),
-            };
-        });
+        const shortDay = (isoDate: string) => {
+            const parsed = new Date(isoDate.length === 10 ? `${isoDate}T00:00:00.000Z` : isoDate);
+            return Number.isNaN(parsed.getTime()) ? isoDate : dayFormat.format(parsed);
+        };
+
+        const syncControls = (hasOlder: boolean, hasNewer: boolean) => {
+            for (const btn of rangeButtons) {
+                const isActive = !activeDate && btn.dataset.analyticsRange === activeRange;
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-pressed', String(isActive));
+            }
+            if (prevBtn) prevBtn.disabled = !hasOlder;
+            if (nextBtn) nextBtn.disabled = !hasNewer;
+        };
+
+        const renderTicks = (labels: string[]) => {
+            if (!ticksEl) return;
+            const spans = Array.from(ticksEl.querySelectorAll('span'));
+            spans.forEach((span, index) => {
+                span.textContent = labels[index] ?? '';
+            });
+        };
+
+        const buildChartPoints = (summary: Summary): ChartPoint[] => {
+            const granularity = summary.granularity ?? 'hour';
+            const rawSeries = Array.isArray(summary.series) && summary.series.length > 0
+                ? summary.series
+                : (summary.last24Hours ?? []).map((item) => ({
+                    bucket: item.hour,
+                    views: item.views,
+                    visitors: item.visitors,
+                }));
+
+            if (granularity === 'day') {
+                return rawSeries.map((item) => {
+                    const dayKey = String(item.bucket ?? '').slice(0, 10);
+                    return {
+                        label: shortDay(dayKey),
+                        views: Math.max(0, Number(item.views ?? 0)),
+                        visitors: Math.max(0, Number(item.visitors ?? 0)),
+                        drillDate: /^\d{4}-\d{2}-\d{2}$/.test(dayKey) ? dayKey : undefined,
+                    };
+                });
+            }
+
+            return rawSeries.map((item, index) => {
+                const fallback = new Date(Date.now() - (23 - index) * 3_600_000);
+                const parsed = item.bucket ? new Date(item.bucket) : fallback;
+                const start = Number.isNaN(parsed.getTime()) ? fallback : parsed;
+                const end = new Date(start.getTime() + 3_600_000);
+                return {
+                    label: `${dayFormat.format(start)} · ${hourFormat.format(start)}–${hourFormat.format(end)}`,
+                    views: Math.max(0, Number(item.views ?? 0)),
+                    visitors: Math.max(0, Number(item.visitors ?? 0)),
+                };
+            });
+        };
 
         const renderSpark = (points: ChartPoint[]) => {
             if (!sparkEl) return;
             sparkEl.replaceChildren();
+            sparkEl.style.setProperty('--spark-cols', String(Math.max(1, points.length)));
             const max = Math.max(0, ...points.map((point) => point.views));
 
             for (const point of points) {
                 const empty = point.views === 0 || max === 0;
                 const bar = document.createElement('span');
-                bar.style.height = `${empty ? 0 : Math.max(12, (point.views / max) * 100)}%`;
+                bar.style.height = `${empty ? 0 : Math.max(14, (point.views / max) * 100)}%`;
                 bar.dataset.empty = String(empty);
-                bar.tabIndex = empty ? -1 : 0;
+                bar.tabIndex = 0;
                 bar.setAttribute('role', 'listitem');
-                const label = `${point.label} · ${exact.format(point.views)} pageviews · ${exact.format(point.visitors)} visitors`;
+                const hint = point.drillDate ? ' · click for hourly' : '';
+                const label = `${point.label} · ${exact.format(point.views)} pageviews · ${exact.format(point.visitors)} visitors${hint}`;
                 bar.setAttribute('aria-label', label);
                 bar.dataset.analyticsTooltip = label;
-                if (!empty) {
-                    bar.addEventListener('pointerenter', () => showTooltip(bar), { signal: controller.signal });
-                    bar.addEventListener('pointerleave', hideTooltip, { signal: controller.signal });
-                    bar.addEventListener('focus', () => showTooltip(bar), { signal: controller.signal });
-                    bar.addEventListener('blur', hideTooltip, { signal: controller.signal });
+                if (point.drillDate) {
+                    bar.dataset.drillDate = point.drillDate;
+                    const targetDate = point.drillDate;
+                    bar.addEventListener('click', () => {
+                        hideTooltip();
+                        activeRange = '24h';
+                        activeDate = targetDate;
+                        activeOffset = 0;
+                        void loadSummary();
+                    }, { signal: controller.signal });
+                    bar.addEventListener('keydown', (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            bar.click();
+                        }
+                    }, { signal: controller.signal });
                 }
+                bar.addEventListener('pointerenter', () => showTooltip(bar), { signal: controller.signal });
+                bar.addEventListener('pointerleave', hideTooltip, { signal: controller.signal });
+                bar.addEventListener('focus', () => showTooltip(bar), { signal: controller.signal });
+                bar.addEventListener('blur', hideTooltip, { signal: controller.signal });
                 sparkEl.appendChild(bar);
             }
         };
@@ -375,20 +465,88 @@
         };
 
         const renderSummary = (summary: Summary) => {
-            const valid = typeof summary.generatedAt === 'string'
-                && Array.isArray(summary.last24Hours)
-                && summary.last24Hours.length === 24;
-            if (!valid) {
+            const points = buildChartPoints(summary);
+            if (typeof summary.generatedAt !== 'string' || points.length === 0) {
                 renderUnavailable();
                 return;
             }
             if (visitorsEl) visitorsEl.textContent = compact.format(Number(summary.visitors ?? 0));
             if (pageviewsEl) pageviewsEl.textContent = compact.format(Number(summary.pageviews ?? 0));
-            if (topPageEl) topPageEl.textContent = summary.topPage?.path || '/';
-            renderSpark(hourlyPoints(summary.last24Hours));
+            if (topPageEl) topPageEl.textContent = `top ${summary.topPage?.path || '/'}`;
+
+            if (summary.granularity === 'day') {
+                const startLabel = summary.start ? shortDay(summary.start) : points[0]?.label ?? '';
+                const endLabel = summary.end ? shortDay(summary.end) : points.at(-1)?.label ?? '';
+                if (periodEl) periodEl.textContent = activeOffset === 0 ? `last ${activeRange}` : `${startLabel} – ${endLabel}`;
+                const indices = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.min(points.length - 1, Math.round(r * (points.length - 1))));
+                renderTicks(indices.map((idx) => points[idx]?.label ?? ''));
+            } else if (summary.date) {
+                if (periodEl) periodEl.textContent = shortDay(summary.date);
+                renderTicks(['00:00', '06:00', '12:00', '18:00', '23:00']);
+            } else {
+                if (periodEl) periodEl.textContent = 'last 24h';
+                renderTicks(['24h', '18h', '12h', '6h', 'now']);
+            }
+
+            syncControls(Boolean(summary.hasOlder), Boolean(summary.hasNewer));
+            renderSpark(points);
         };
 
+        const loadSummary = async () => {
+            if (!apiBase) return;
+            const seq = ++fetchSeq;
+            const params = new URLSearchParams();
+            if (activeDate) {
+                params.set('date', activeDate);
+            } else {
+                params.set('range', activeRange);
+                if (activeOffset > 0) params.set('offset', String(activeOffset));
+            }
+            try {
+                const response = await fetch(`${apiBase}/analytics/summary?${params.toString()}`, {
+                    headers: { Accept: 'application/json' },
+                    cache: 'no-store',
+                    signal: controller.signal,
+                });
+                if (!response.ok) throw new Error(`analytics summary ${response.status}`);
+                const summary = await response.json() as Summary;
+                if (seq === fetchSeq && !controller.signal.aborted) {
+                    if (typeof summary.offset === 'number') activeOffset = summary.offset;
+                    renderSummary(summary);
+                }
+            } catch {
+                if (seq === fetchSeq && !controller.signal.aborted) renderUnavailable();
+            }
+        };
+
+        for (const btn of rangeButtons) {
+            btn.addEventListener('click', () => {
+                const next = btn.dataset.analyticsRange;
+                if (next !== '24h' && next !== '7d' && next !== '30d') return;
+                activeRange = next;
+                activeOffset = 0;
+                activeDate = null;
+                syncControls(true, false);
+                void loadSummary();
+            }, { signal: controller.signal });
+        }
+
+        prevBtn?.addEventListener('click', () => {
+            if (prevBtn.disabled) return;
+            activeDate = null;
+            activeOffset += 1;
+            void loadSummary();
+        }, { signal: controller.signal });
+
+        nextBtn?.addEventListener('click', () => {
+            if (nextBtn.disabled) return;
+            activeDate = null;
+            activeOffset = Math.max(0, activeOffset - 1);
+            void loadSummary();
+        }, { signal: controller.signal });
+
         renderUnavailable();
+        syncControls(true, false);
         window.addEventListener('blur', hideTooltip, { signal: controller.signal });
 
         void (async () => {
@@ -411,18 +569,7 @@
                 }
             }
 
-            try {
-                const response = await fetch(`${apiBase}/analytics/summary`, {
-                    headers: { Accept: 'application/json' },
-                    cache: 'no-store',
-                    signal: controller.signal,
-                });
-                if (!response.ok) throw new Error(`analytics summary ${response.status}`);
-                const summary = await response.json() as Summary;
-                renderSummary(summary);
-            } catch {
-                if (!controller.signal.aborted) renderUnavailable();
-            }
+            await loadSummary();
         })();
 
     };

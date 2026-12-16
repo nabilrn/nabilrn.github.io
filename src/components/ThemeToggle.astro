@@ -6,7 +6,7 @@ const labels = { toLight: 'Switch to light mode', toDark: 'Switch to dark mode' 
 	<button
 		class="theme-toggle"
 		aria-label={labels.toLight}
-		title={labels.toLight}
+		data-tooltip={labels.toLight}
 		aria-pressed="false"
 		data-to-light-label={labels.toLight}
 		data-to-dark-label={labels.toDark}
@@ -23,6 +23,7 @@ const labels = { toLight: 'Switch to light mode', toDark: 'Switch to dark mode' 
 
 <style is:global>
 	.theme-toggle {
+		position: relative;
 		width: 30px;
 		height: 30px;
 		padding: 0;
@@ -36,10 +37,47 @@ const labels = { toLight: 'Switch to light mode', toDark: 'Switch to dark mode' 
 		transition: color 140ms ease, transform 140ms ease;
 	}
 
-	.theme-toggle:hover,
-	.theme-toggle:focus-visible {
-		color: var(--text);
+	[data-theme='dark'] .theme-toggle:hover,
+	[data-theme='dark'] .theme-toggle:focus-visible,
+	html:not([data-theme]) .theme-toggle:hover,
+	html:not([data-theme]) .theme-toggle:focus-visible {
+		color: #f59e0b;
 		outline: none;
+	}
+
+	[data-theme='light'] .theme-toggle:hover,
+	[data-theme='light'] .theme-toggle:focus-visible {
+		color: #4f46e5;
+		outline: none;
+	}
+
+	.theme-toggle::after {
+		content: attr(data-tooltip);
+		position: absolute;
+		right: 0;
+		top: calc(100% + 7px);
+		z-index: 40;
+		width: max-content;
+		padding: 4px 7px;
+		border: 1px solid var(--border-strong);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		color: var(--text);
+		font-family: var(--font-sans);
+		font-size: 9px;
+		font-weight: 450;
+		line-height: 1.2;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transform: translateY(-3px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+
+	.theme-toggle:hover::after,
+	.theme-toggle:focus-visible::after {
+		opacity: 1;
+		transform: translateY(0);
 	}
 
 	.theme-toggle:focus-visible {
@@ -259,7 +297,7 @@ const labels = { toLight: 'Switch to light mode', toDark: 'Switch to dark mode' 
 
 			button.setAttribute('aria-pressed', String(isLight));
 			button.setAttribute('aria-label', label);
-			button.title = label;
+			button.dataset.tooltip = label;
 		}
 	}
 

@@ -12,7 +12,7 @@ import {
 
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
-export const OG_VERSION = 'v3';
+export const OG_VERSION = 'v4';
 
 export const withOgVersion = (path: string) => {
 	const separator = path.includes('?') ? '&' : '?';
@@ -127,7 +127,7 @@ export const buildArticleOgSvg = ({ title, description, publishedDate, tags }: A
 	<rect x="82" y="430" width="1036" height="126" rx="14" fill="#0f0f0f" stroke="#282828"/>
 	<text x="108" y="467" font-size="14" font-family="JetBrains Mono, Consolas, monospace" font-weight="600" letter-spacing=".6" fill="#777777">PORTFOLIO.NABILRN.SPACE / BLOG</text>
 	<text x="108" y="503" font-size="17" font-family="JetBrains Mono, Consolas, monospace" font-weight="500" fill="#8a8a8a">${escapeXml(renderedTags)}</text>
-	<text x="108" y="536" font-size="14" font-family="JetBrains Mono, Consolas, monospace" font-weight="600" fill="#d4d4d4">READ ARTICLE ↗</text>
+	<text x="108" y="536" font-size="14" font-family="JetBrains Mono, Consolas, monospace" font-weight="600" fill="#d4d4d4">READ ARTICLE</text>
 	${buildStaticNrSvg({ x: 870, y: 423, width: 220, height: 132, idPrefix: 'article-preview', showGuides: false })}
 </svg>`;
 };

@@ -16,8 +16,8 @@ type SkillTrack = {
 
 // Repeat enough complete sequences to fill tall desktop panels while keeping
 // every loop offset equal to exactly one sequence (not half the whole track).
-const REPEAT_COUNT = 4;
-const LOOP_SHIFT = `-${100 / REPEAT_COUNT}%`;
+const repeatCountFor = (itemCount: number) => (itemCount >= 14 ? 2 : 3);
+const loopShiftFor = (repeatCount: number) => `-${(100 / repeatCount).toFixed(4)}%`;
 const TARGET_SPEED = 14;
 const ICON_PITCH = 42;
 
@@ -33,8 +33,8 @@ const tracks: SkillTrack[] = [
         items: [
             { label: 'Go', source: 'simple', slug: 'go', color: '#00ADD8' },
             { label: 'Node.js', source: 'simple', slug: 'nodedotjs', color: '#5FA04E' },
-            { label: 'Express', source: 'simple', slug: 'express', color: 'var(--text)' },
-            { label: 'Fastify', source: 'simple', slug: 'fastify', color: 'var(--text)' },
+            { label: 'Express', source: 'simple', slug: 'express', color: '#68A063' },
+            { label: 'Fastify', source: 'simple', slug: 'fastify', color: '#00B4D8' },
             { label: 'Hono', source: 'simple', slug: 'hono', color: '#E36002' },
             { label: 'PostgreSQL', source: 'simple', slug: 'postgresql', color: '#4169E1' },
             { label: 'Redis', source: 'simple', slug: 'redis', color: '#FF4438' },
@@ -47,7 +47,7 @@ const tracks: SkillTrack[] = [
         items: [
             { label: 'TypeScript', source: 'simple', slug: 'typescript', color: '#3178C6' },
             { label: 'React', source: 'simple', slug: 'react', color: '#61DAFB' },
-            { label: 'Next.js', source: 'simple', slug: 'nextdotjs', color: 'var(--text)' },
+            { label: 'Next.js', source: 'simple', slug: 'nextdotjs', color: '#38BDF8' },
             { label: 'Svelte', source: 'simple', slug: 'svelte', color: '#FF3E00' },
             { label: 'Astro', source: 'simple', slug: 'astro', color: '#BC52EE' },
             { label: 'Flutter', source: 'simple', slug: 'flutter', color: '#02569B', scale: 0.92 },
@@ -85,14 +85,14 @@ const tracks: SkillTrack[] = [
         label: 'AI tools',
         direction: 'up',
         items: [
-            { label: 'ChatGPT', source: 'lobe', slug: 'openai', color: 'var(--text)' },
+            { label: 'ChatGPT', source: 'lobe', slug: 'openai', color: '#10A37F' },
             { label: 'Codex', source: 'lobe', slug: 'codex', colorAsset: true },
             { label: 'Claude', source: 'lobe', slug: 'claude', colorAsset: true },
             { label: 'Claude Code', source: 'lobe', slug: 'claudecode', colorAsset: true, scale: 0.96 },
             { label: 'Antigravity', source: 'lobe', slug: 'antigravity', colorAsset: true },
-            { label: 'OpenCode', source: 'lobe', slug: 'opencode', color: 'var(--text)' },
-            { label: 'Cursor', source: 'lobe', slug: 'cursor', color: 'var(--text)' },
-            { label: 'GitHub Copilot', source: 'lobe', slug: 'githubcopilot', color: 'var(--text)', scale: 1.04 },
+            { label: 'OpenCode', source: 'lobe', slug: 'opencode', color: '#F59E0B' },
+            { label: 'Cursor', source: 'lobe', slug: 'cursor', color: '#3B82F6' },
+            { label: 'GitHub Copilot', source: 'lobe', slug: 'githubcopilot', color: '#8B5CF6', scale: 1.04 },
         ],
     },
 ];
@@ -133,36 +133,40 @@ const skillClassFor = (item: SkillItem) =>
 <style is:global set:html={skillIconCss}></style>
 
 <div class="skill-waterfall" role="region" aria-label="Technology stack">
-    {tracks.map((track) => (
-        <div
-            class:list={['skill-column', `is-${track.direction}`]}
-            style={`--track-duration:${durationFor(track.items.length)};--loop-shift:${LOOP_SHIFT}`}
-            role="group"
-            aria-label={track.label}
-        >
-            <div class="skill-track">
-                {Array.from({ length: REPEAT_COUNT }, () => (
-                    <div class="skill-sequence" aria-hidden="true">
-                        {track.items.map((item) => {
-                            const coloredAsset = colorUrl(item);
-                            return (
-                                <span
-                                    class:list={['skill-item', skillClassFor(item), coloredAsset && 'has-color-asset']}
-                                    data-skill-label={item.label}
-                                />
-                            );
-                        })}
-                    </div>
-                ))}
+    {tracks.map((track) => {
+        const repeatCount = repeatCountFor(track.items.length);
+        return (
+            <div
+                class:list={['skill-column', `is-${track.direction}`]}
+                style={`--track-duration:${durationFor(track.items.length)};--loop-shift:${loopShiftFor(repeatCount)}`}
+                role="group"
+                aria-label={track.label}
+            >
+                <div class="skill-track">
+                    {Array.from({ length: repeatCount }, () => (
+                        <div class="skill-sequence" aria-hidden="true">
+                            {track.items.map((item) => {
+                                const coloredAsset = colorUrl(item);
+                                return (
+                                    <span
+                                        class:list={['skill-item', skillClassFor(item), coloredAsset && 'has-color-asset']}
+                                        data-skill-label={item.label}
+                                    />
+                                );
+                            })}
+                        </div>
+                    ))}
+                </div>
             </div>
-        </div>
-    ))}
+        );
+    })}
 </div>
 
 <style>
     .skill-waterfall {
         --skill-size: 30px;
         --skill-gap: 12px;
+        position: relative;
         width: 100%;
         height: 100%;
         min-height: 0;
@@ -171,8 +175,27 @@ const skillClassFor = (item: SkillItem) =>
         gap: 10px;
         overflow: hidden;
         contain: layout style paint;
-        -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
-        mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
+    }
+
+    .skill-waterfall::before,
+    .skill-waterfall::after {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        z-index: 2;
+        height: 10%;
+        max-height: 28px;
+        pointer-events: none;
+    }
+
+    .skill-waterfall::before {
+        top: 0;
+        background: linear-gradient(to bottom, var(--bg) 0%, transparent 100%);
+    }
+
+    .skill-waterfall::after {
+        bottom: 0;
+        background: linear-gradient(to top, var(--bg) 0%, transparent 100%);
     }
 
     .skill-column {
@@ -240,7 +263,6 @@ const skillClassFor = (item: SkillItem) =>
     }
 
     .skill-item.has-color-asset::after {
-        background-image: var(--skill-color-icon);
         background-repeat: no-repeat;
         background-position: center;
         background-size: contain;
@@ -252,6 +274,7 @@ const skillClassFor = (item: SkillItem) =>
     .skill-item.has-color-asset:hover::before { opacity: 0; }
 
     .skill-item.has-color-asset:hover::after {
+        background-image: var(--skill-color-icon);
         opacity: 1;
         transform: scale(calc(var(--icon-scale) * 1.08));
     }

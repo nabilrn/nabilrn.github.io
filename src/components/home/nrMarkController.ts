@@ -56,7 +56,9 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 		const { x, y } = path.dataset;
 		return { path, x: Number(x), y: Number(y) };
 	}).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
-	let paintedShift: number | undefined;
+	// SSR renders the resting shift = 0 geometry; avoid rewriting 30+ SVG paths
+	// on initial hydration when BGM is paused.
+	let paintedShift: number | undefined = 0;
 
 	type BottomPoint = { x: number; y: number };
 	type BottomLine = { a: BottomPoint; b: BottomPoint };
@@ -170,13 +172,16 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 	const press = () => {
 		if (pointerHeld) return;
 		pointerHeld = true;
-		document.dispatchEvent(new CustomEvent('portfolio:bgm-tick'));
+		document.dispatchEvent(new CustomEvent('portfolio:bgm-tick', { detail: { phase: 'down' } }));
 		setShiftTarget(pressDistance);
 	};
 
-	const release = () => {
+	const release = (emitUpstroke = false) => {
 		if (!pointerHeld) return;
 		pointerHeld = false;
+		if (emitUpstroke) {
+			document.dispatchEvent(new CustomEvent('portfolio:bgm-tick', { detail: { phase: 'up' } }));
+		}
 		setShiftTarget(restingShift());
 	};
 
@@ -185,7 +190,7 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 		if (event.key === 'Enter' || event.key === ' ') press();
 	};
 	const onKeyUp = (event: KeyboardEvent) => {
-		if (event.key === 'Enter' || event.key === ' ') release();
+		if (event.key === 'Enter' || event.key === ' ') release(true);
 	};
 	const onBgmState = () => {
 		if (!pointerHeld) setShiftTarget(restingShift());
@@ -193,10 +198,10 @@ const initNrMark = (root: HTMLElement): (() => void) | undefined => {
 
 	window.addEventListener('pointermove', onPointerMove, { passive: true, signal });
 	button.addEventListener('pointerdown', press, { signal });
-	button.addEventListener('pointerup', release, { signal });
-	button.addEventListener('pointercancel', release, { signal });
-	button.addEventListener('pointerleave', release, { signal });
-	button.addEventListener('blur', release, { signal });
+	button.addEventListener('pointerup', () => release(true), { signal });
+	button.addEventListener('pointercancel', () => release(false), { signal });
+	button.addEventListener('pointerleave', () => release(false), { signal });
+	button.addEventListener('blur', () => release(false), { signal });
 	button.addEventListener('keydown', onKeyDown, { signal });
 	button.addEventListener('keyup', onKeyUp, { signal });
 	document.addEventListener('portfolio:bgm-state', onBgmState, { signal });

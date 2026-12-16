@@ -1,5 +1,5 @@
 export const BGM_TRACK = {
-	src: '/audio/2_23_AM.mp3',
+	src: 'https://assets.nabilrn.space/audio/2_23_AM.mp3',
 	title: '2:23 AM',
 	artist: 'Sharou',
 	artistJp: 'しゃろう',

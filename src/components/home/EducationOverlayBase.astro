@@ -1,11 +1,19 @@
 ---
 import { Image } from 'astro:assets';
+import unandLogo from '../../assets/unand-logo.webp';
+import unandRektorat from '../../assets/unand-rektorat.webp';
 import { getSiteContent } from '../../data/siteContent';
+
+interface Props {
+    campusPhotoSrc?: string;
+    campusPhotoSrcSet?: string;
+}
 
 const mapsHref = 'https://www.google.com/maps/search/?api=1&query=Universitas%20Andalas%2C%20Limau%20Manis%2C%20Pauh%2C%20Padang%2C%20Sumatera%20Barat';
 const universityHref = 'https://unand.ac.id/';
-const logoSrc = 'https://fti.unand.ac.id/en/informasi/berita-dan-peristiwa/item/download/25_1ba5358f423fd20c18051fec9e856b64.html';
-const { campusPhoto, campusPhotoDesktopMedia } = getSiteContent().home.education;
+const { campusPhotoDesktopMedia } = getSiteContent().home.education;
+const campusPhotoSrc = Astro.props.campusPhotoSrc ?? unandRektorat.src;
+const campusPhotoSrcSet = Astro.props.campusPhotoSrcSet;
 ---
 
     <div class="education-panel">
@@ -48,9 +56,9 @@ const { campusPhoto, campusPhotoDesktopMedia } = getSiteContent().home.education
                 >
                     <Image
                         class="education-logo"
-                        src={logoSrc}
-                        width={2158}
-                        height={2628}
+                        src={unandLogo}
+                        width={50}
+                        height={61}
                         alt="Universitas Andalas logo"
                         loading="lazy"
                         decoding="async"
@@ -76,10 +84,12 @@ const { campusPhoto, campusPhotoDesktopMedia } = getSiteContent().home.education
                 rel="noopener"
                 aria-label="Visit Universitas Andalas official website"
             >
-                <Image
-                    src={campusPhoto}
-                    width={545}
-                    height={307}
+                <img
+                    src={campusPhotoSrc}
+                    srcset={campusPhotoSrcSet}
+                    sizes="(max-width: 520px) 92vw, (max-width: 720px) 46vw, 240px"
+                    width="460"
+                    height="259"
                     alt="Universitas Andalas rectorate building"
                     loading="lazy"
                     decoding="async"

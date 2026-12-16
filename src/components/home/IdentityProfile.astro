@@ -40,13 +40,15 @@ const socialLinks = [
                     alt={avatarAlt}
                     width={320}
                     height={320}
+                    widths={[160, 320]}
+                    sizes="(max-width: 720px) 136px, 160px"
                     loading="eager"
                     decoding="sync"
                     fetchpriority="high"
                 />
             </div>
 
-            <a class="avatar-contact" href={contactHref} aria-label="Get in touch by email">
+            <a class="avatar-contact" href={contactHref} aria-label="Get in touch by email" data-tooltip="Email nabilrizkinavisa@gmail.com">
                 <SocialBrandIcon name="gmail" size={12} />
                 <span>get in touch</span>
             </a>
@@ -58,7 +60,7 @@ const socialLinks = [
     <div class="identity-copy">
         <div class="identity-name-row">
             <h1 id="hero-name">{name}</h1>
-            <span class="verified-mark" role="img" aria-label="Verified">
+            <span class="verified-mark" role="img" aria-label="Verified profile" data-tooltip="Verified profile">
                 <VerifiedIcon size={17} />
             </span>
         </div>
@@ -205,10 +207,40 @@ const socialLinks = [
     .avatar-contact:hover,
     .avatar-contact:focus-visible {
         color: var(--text);
-        border-color: color-mix(in srgb, var(--text) 32%, var(--border));
+        border-color: color-mix(in srgb, #ea4335 45%, var(--border));
         background: color-mix(in srgb, var(--surface) 68%, var(--bg));
         transform: translateY(-1px);
         outline: none;
+    }
+
+    .avatar-contact::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 7px);
+        z-index: 25;
+        width: max-content;
+        padding: 4px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        letter-spacing: 0;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, 3px);
+        transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .avatar-contact:hover::after,
+    .avatar-contact:focus-visible::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
     }
 
     .avatar-contact:hover :global([data-brand='gmail'] .social-brand-mono),
@@ -269,12 +301,46 @@ const socialLinks = [
     }
 
     .verified-mark {
+        position: relative;
         width: 17px;
         height: 17px;
         flex: none;
         display: grid;
         place-items: center;
-        color: color-mix(in srgb, var(--text) 92%, transparent);
+        color: color-mix(in srgb, var(--muted) 88%, var(--text));
+        transition: color 150ms ease, transform 150ms ease;
+    }
+
+    .verified-mark::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 7px);
+        z-index: 25;
+        padding: 4px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, 3px);
+        transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .verified-mark:hover {
+        color: #1d9bf0;
+        transform: scale(1.06);
+    }
+
+    .verified-mark:hover::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
     }
 
     .identity-subtitle {
@@ -398,22 +464,20 @@ const socialLinks = [
     }
 
     .waterfall-wrap {
+        position: relative;
         width: 100%;
-        height: var(--waterfall-height);
-        min-height: 0;
-        flex: none;
+        flex: 1 1 0;
+        min-height: var(--waterfall-height);
+        height: auto;
+        display: flex;
+        flex-direction: column;
         margin-top: 10px;
         overflow: hidden;
     }
 
-    /* The fixed waterfall height left a dead zone beneath the skill icons on
-       full-screen desktop boards. Let it use the remaining profile height;
-       keep the fixed-height mobile/stacked layouts unchanged. */
-    @media (min-width: 1280px) and (min-height: 760px) and (min-aspect-ratio: 1.34) {
-        .waterfall-wrap {
-            flex: 1 1 var(--waterfall-height);
-            height: auto;
-        }
+    .waterfall-wrap > :global(.skill-waterfall) {
+        flex: 1 1 0;
+        min-height: 0;
     }
 
     :global(.home-redesign .location-region) {
@@ -501,7 +565,21 @@ const socialLinks = [
 
     :global(.streak-region[data-profile-link='duolingo']) {
         position: relative;
+        z-index: 8;
+        overflow: visible !important;
         cursor: pointer !important;
+    }
+
+    :global(.streak-region[data-profile-link='duolingo'] .profile-link-tooltip) {
+        left: auto;
+        right: 12px;
+        bottom: calc(100% + 6px);
+    }
+
+    :global(.streak-region[data-profile-link='duolingo']:hover .profile-link-tooltip),
+    :global(.streak-region[data-profile-link='duolingo']:focus-within .profile-link-tooltip) {
+        opacity: 1;
+        transform: translateY(0);
     }
 
     :global(.streak-region[data-profile-link='duolingo']:focus-within .duo-identity),
@@ -592,13 +670,19 @@ const socialLinks = [
     @media (max-width: 720px) {
         .identity-profile {
             --profile-pad: 20px;
-            --waterfall-height: 300px;
+            --waterfall-height: 255px;
             grid-column: 1 / 3;
             grid-row: 1;
-            min-height: 680px;
+            min-height: auto;
             border-right: 0;
             border-bottom: 1px solid var(--profile-line);
             overflow: hidden;
+        }
+
+        .waterfall-wrap {
+            flex: none;
+            height: var(--waterfall-height);
+            min-height: var(--waterfall-height);
         }
 
         .avatar-wrap {

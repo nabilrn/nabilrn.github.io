@@ -19,7 +19,7 @@ const blogPath = '/blog/';
 <header class="home-header">
     <div class="home-header-inner">
         <div class="home-intro">
-            <a href={homePath} class="home-greeting" title={`${content.profile.name} — ${content.nav.home}`}>
+            <a href={homePath} class="home-greeting" data-header-tooltip="Go to overview">
                 <span data-local-greeting data-ready="false">good day</span>
                 <span class="sr-only"> — {content.profile.name}, {content.nav.home}</span>
             </a>
@@ -43,11 +43,13 @@ const blogPath = '/blog/';
                 href={homePath}
                 class:list={['home-nav-link', { 'is-active': activeSection === 'overview' }]}
                 aria-current={activeSection === 'overview' ? 'page' : undefined}
+                data-header-tooltip="Portfolio overview"
             >{content.nav.overview}</a>
             <a
                 href={blogPath}
                 class:list={['home-nav-link', { 'is-active': activeSection === 'blog' }]}
                 aria-current={activeSection === 'blog' ? 'page' : undefined}
+                data-header-tooltip="Read blog posts"
             >{content.nav.blog}</a>
         </nav>
 
@@ -56,7 +58,7 @@ const blogPath = '/blog/';
                 type="button"
                 class="header-search"
                 aria-label="Search portfolio, Ctrl K"
-                title="Search portfolio"
+                data-header-tooltip="Search portfolio"
                 data-global-search-open
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" aria-hidden="true">
@@ -138,6 +140,7 @@ const blogPath = '/blog/';
     }
 
     .home-greeting {
+        position: relative;
         display: inline-flex;
         align-items: center;
         color: var(--muted);
@@ -152,7 +155,7 @@ const blogPath = '/blog/';
 
     .home-greeting:hover,
     .home-greeting:focus-visible {
-        color: var(--text);
+        color: #f59e0b;
         transform: rotate(-.6deg) translateY(-1px);
         outline: none;
     }
@@ -184,26 +187,19 @@ const blogPath = '/blog/';
         white-space: nowrap;
         text-decoration: none;
         transform: translate(-50%, -50%);
+        transition: color 150ms ease;
     }
 
     .design-reference strong {
-        color: transparent;
+        color: color-mix(in srgb, var(--text) 82%, var(--muted));
         font: inherit;
         font-weight: 600;
-        background: linear-gradient(
-            90deg,
-            color-mix(in srgb, var(--muted) 82%, transparent) 0%,
-            color-mix(in srgb, var(--text) 90%, var(--muted)) 36%,
-            var(--text) 50%,
-            color-mix(in srgb, var(--text) 90%, var(--muted)) 64%,
-            color-mix(in srgb, var(--muted) 82%, transparent) 100%
-        );
-        background-size: 220% 100%;
-        background-position: 115% 0;
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        animation: design-reference-shimmer 4.2s ease-in-out infinite;
+        transition: color 150ms ease;
+    }
+
+    .design-reference:hover strong,
+    .design-reference:focus-visible strong {
+        color: #ffad1f;
     }
 
     .design-reference-copy { color: var(--muted); }
@@ -212,35 +208,67 @@ const blogPath = '/blog/';
         height: 13px;
         display: grid;
         place-items: center;
-        color: #ffad1f;
+        color: var(--muted);
+        transition: color 150ms ease, transform 150ms ease;
     }
 
-    .design-reference-tooltip {
+    .design-reference:hover .design-reference-verified,
+    .design-reference:focus-visible .design-reference-verified {
+        color: #ffad1f;
+        transform: scale(1.08);
+    }
+
+    .design-reference-tooltip,
+    .home-greeting::after,
+    .home-nav-link::after,
+    .header-search::after {
         position: absolute;
         left: 50%;
         top: calc(100% + 7px);
+        z-index: 40;
         width: max-content;
         padding: 4px 7px;
         border: 1px solid var(--border-strong);
         border-radius: 5px;
-        background: var(--surface);
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
         color: var(--text);
+        font-family: var(--font-sans);
         font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        letter-spacing: 0;
+        white-space: nowrap;
         opacity: 0;
         pointer-events: none;
         transform: translate(-50%, -3px);
         transition: opacity 120ms ease, transform 120ms ease;
     }
 
+    .home-greeting::after {
+        content: attr(data-header-tooltip);
+        left: 0;
+        transform: translate(0, -3px);
+    }
+
+    .home-nav-link::after,
+    .header-search::after {
+        content: attr(data-header-tooltip);
+    }
+
     .design-reference:hover .design-reference-tooltip,
-    .design-reference:focus-visible .design-reference-tooltip {
+    .design-reference:focus-visible .design-reference-tooltip,
+    .home-nav-link:hover::after,
+    .home-nav-link:focus-visible::after,
+    .header-search:hover::after,
+    .header-search:focus-visible::after {
         opacity: 1;
         transform: translate(-50%, 0);
     }
 
-    @keyframes design-reference-shimmer {
-        0% { background-position: 115% 0; }
-        54%, 100% { background-position: -115% 0; }
+    .home-greeting:hover::after,
+    .home-greeting:focus-visible::after {
+        opacity: 1;
+        transform: translate(0, 0);
     }
 
     .home-nav {
@@ -251,6 +279,7 @@ const blogPath = '/blog/';
     }
 
     .home-nav-link {
+        position: relative;
         min-height: 30px;
         display: inline-flex;
         align-items: center;
@@ -260,17 +289,19 @@ const blogPath = '/blog/';
         font-weight: 520;
         line-height: 1;
         text-decoration: none;
-        transition: color 120ms ease;
+        transition: color 140ms ease;
+    }
+
+    .home-nav-link.is-active {
+        color: var(--text);
+        font-weight: 650;
     }
 
     .home-nav-link:hover,
-    .home-nav-link:focus-visible,
-    .home-nav-link.is-active {
-        color: var(--text);
+    .home-nav-link:focus-visible {
+        color: #f38020;
         outline: none;
     }
-
-    .home-nav-link.is-active { font-weight: 650; }
 
     .home-actions {
         display: flex;
@@ -279,6 +310,7 @@ const blogPath = '/blog/';
     }
 
     .header-search {
+        position: relative;
         min-height: 30px;
         padding: 0 2px;
         display: inline-flex;
@@ -288,13 +320,19 @@ const blogPath = '/blog/';
         background: transparent;
         color: var(--muted);
         cursor: pointer;
-        transition: color 120ms ease;
+        transition: color 140ms ease;
     }
 
     .header-search:hover,
     .header-search:focus-visible {
-        color: var(--text);
+        color: #38bdf8;
         outline: none;
+    }
+
+    .header-search:hover kbd,
+    .header-search:focus-visible kbd {
+        border-color: color-mix(in srgb, #38bdf8 55%, var(--border));
+        color: #38bdf8;
     }
 
     .header-search svg {

@@ -18,6 +18,7 @@ const pauseLabel = `Pause ${BGM_TRACK.title} by ${BGM_TRACK.artist}`;
 		data-bgm-toggle
 		data-play-label={playLabel}
 		data-pause-label={pauseLabel}
+		data-tooltip={playLabel}
 		aria-label={playLabel}
 		aria-pressed="false"
 	>
@@ -67,6 +68,7 @@ const pauseLabel = `Pause ${BGM_TRACK.title} by ${BGM_TRACK.artist}`;
 	}
 
 	.bgm-toggle {
+		position: relative;
 		width: var(--bgm-vinyl-size);
 		height: var(--bgm-vinyl-size);
 		flex: none;
@@ -79,6 +81,53 @@ const pauseLabel = `Pause ${BGM_TRACK.title} by ${BGM_TRACK.artist}`;
 		color: inherit;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
+		transition: transform 140ms ease;
+	}
+
+	.bgm-toggle:hover,
+	.bgm-toggle:focus-visible {
+		transform: scale(1.06);
+	}
+
+	.bgm-toggle:hover .bgm-vinyl > span,
+	.bgm-toggle:focus-visible .bgm-vinyl > span,
+	:global(html[data-bgm-state='playing']) .bgm-vinyl > span {
+		background: #f38020;
+	}
+
+	.bgm-toggle::after {
+		content: attr(data-tooltip);
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 9px);
+		z-index: 30;
+		width: max-content;
+		padding: 4px 7px;
+		border: 1px solid var(--border-strong);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		color: var(--text);
+		font-family: var(--font-sans);
+		font-size: 9px;
+		font-weight: 450;
+		line-height: 1.2;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transform: translateY(3px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+
+	.bgm-presenter.home .bgm-toggle::after {
+		bottom: auto;
+		top: calc(100% + 7px);
+		transform: translateY(-3px);
+	}
+
+	.bgm-toggle:hover::after,
+	.bgm-toggle:focus-visible::after {
+		opacity: 1;
+		transform: translateY(0);
 	}
 
 	.bgm-toggle:focus-visible {

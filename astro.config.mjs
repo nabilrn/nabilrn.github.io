@@ -6,7 +6,8 @@ export default defineConfig({
     site: 'https://portfolio.nabilrn.space',
     base: '/',
     build: {
-        assets: 'assets'
+        assets: 'assets',
+        inlineStylesheets: 'auto'
     },
     compressHTML: true,
     vite: {

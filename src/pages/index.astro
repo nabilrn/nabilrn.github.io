@@ -1,4 +1,6 @@
 ---
+import { getImage } from 'astro:assets';
+import unandRektorat from '../assets/unand-rektorat.webp';
 import Page from '../components/Page.astro';
 import GitHubContributionGrid from '../components/GitHubContributionGrid.astro';
 import ExperienceRail from '../components/home/ExperienceRail.astro';
@@ -21,6 +23,21 @@ type DuolingoResponse = {
 const pagePath = '/';
 const content = getSiteContent();
 const home = content.home;
+const optimizedCampusPhoto = await getImage({
+    src: unandRektorat,
+    format: 'webp',
+    width: 460,
+    height: 259,
+    quality: 68,
+});
+const optimizedCampusPhotoMobile = await getImage({
+    src: unandRektorat,
+    format: 'webp',
+    width: 320,
+    height: 180,
+    quality: 66,
+});
+const campusPhotoSrcSet = `${optimizedCampusPhotoMobile.src} 320w, ${optimizedCampusPhoto.src} 460w`;
 
 const DUOLINGO_USERNAME = 'bilcikiwir';
 const DUOLINGO_FIELDS = 'users{id,username,streak}';
@@ -53,7 +70,8 @@ try {
 ---
 
 <Page title={home.seoTitle} description={home.seoDescription} path={pagePath}>
-    <link slot="head" rel="preload" as="image" href={home.education.campusPhoto}
+    <link slot="head" rel="preload" as="image" href={optimizedCampusPhoto.src}
+        imagesrcset={campusPhotoSrcSet} imagesizes="(max-width: 520px) 92vw, (max-width: 720px) 46vw, 240px"
         media={home.education.campusPhotoDesktopMedia} fetchpriority="high" />
     <div class="home-redesign" data-home-redesign>
         <HomeHeader />
@@ -116,7 +134,7 @@ try {
                     </div>
 
                     <div class="education-region compact-region">
-                        <EducationOverlayBase />
+                        <EducationOverlayBase campusPhotoSrc={optimizedCampusPhoto.src} campusPhotoSrcSet={campusPhotoSrcSet} />
                     </div>
                 </section>
 
@@ -124,10 +142,6 @@ try {
                     <div class="nr-figure">
                         <NRMark />
                     </div>
-                    <p class="nr-note" aria-hidden="true">
-                        <span>↖</span>
-                        press the mark<br />and move your cursor
-                    </p>
                 </section>
             </div>
 
@@ -325,7 +339,7 @@ try {
         grid-row: 2;
         padding-block: 0;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+        grid-template-columns: minmax(max-content, 1fr) auto auto minmax(0, 1fr);
         align-items: center;
         column-gap: clamp(10px, 0.9vw, 14px);
         border-right: var(--minor-stroke) solid var(--sheet-line);
@@ -542,27 +556,6 @@ try {
         inset: 0;
         min-width: 0;
         min-height: 0;
-    }
-
-    .nr-note {
-        position: absolute;
-        right: clamp(18px, 1.8vw, 30px);
-        bottom: clamp(16px, 1.6vw, 26px);
-        z-index: 3;
-        margin: 0;
-        color: color-mix(in srgb, var(--muted) 70%, transparent);
-        font-family: var(--font-sans);
-        font-size: var(--type-meta);
-        font-style: italic;
-        line-height: 1.35;
-        transform: rotate(-3deg);
-        pointer-events: none;
-    }
-
-    .nr-note span {
-        display: inline-block;
-        margin-right: 4px;
-        font-size: var(--type-item);
     }
 
     .index-region {

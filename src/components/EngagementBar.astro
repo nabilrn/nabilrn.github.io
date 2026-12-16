@@ -29,7 +29,7 @@ const content = getSiteContent().engagement;
 	data-title={title}
 	data-track-view={String(trackView)}
 >
-	<span class="engage-item view-item" title="Views" aria-label="Views">
+	<span class="engage-item view-item" data-engage-tooltip="Views" aria-label="Views">
 		<Icon name="views" />
 		<strong data-views>0</strong>
 	</span>
@@ -38,6 +38,7 @@ const content = getSiteContent().engagement;
 		class="engage-item engage-action like-action"
 		type="button"
 		aria-label={content.likePost}
+		data-engage-tooltip="Like"
 		aria-pressed="false"
 		data-like-btn
 	>
@@ -49,6 +50,7 @@ const content = getSiteContent().engagement;
 		class="engage-item engage-action share-action"
 		type="button"
 		aria-label="Share"
+		data-engage-tooltip="Share"
 		aria-haspopup="dialog"
 		aria-expanded="false"
 		data-share-trigger
@@ -69,6 +71,7 @@ const content = getSiteContent().engagement;
 	}
 
 	.engage-item {
+		position: relative;
 		min-width: 42px;
 		height: 34px;
 		padding: 0 9px;
@@ -83,6 +86,7 @@ const content = getSiteContent().engagement;
 		font-family: var(--font-mono);
 		font-size: 10px;
 		line-height: 1;
+		transition: color 130ms ease, background 130ms ease, transform 130ms ease;
 	}
 
 	.engage-item strong {
@@ -91,16 +95,57 @@ const content = getSiteContent().engagement;
 		color: inherit;
 	}
 
+	.view-item:hover {
+		color: #22c55e;
+	}
+
 	.engage-action {
 		cursor: pointer;
-		transition: color 130ms ease, background 130ms ease, transform 130ms ease;
 	}
 
 	.engage-action:hover,
 	.engage-action:focus-visible {
-		color: var(--text);
 		background: color-mix(in srgb, var(--surface-2) 72%, transparent);
 		outline: none;
+	}
+
+	.like-action:hover,
+	.like-action:focus-visible {
+		color: #f91880;
+	}
+
+	.share-action:hover,
+	.share-action:focus-visible {
+		color: #1d9bf0;
+	}
+
+	.engage.feed .engage-item::after {
+		content: attr(data-engage-tooltip);
+		position: absolute;
+		left: 50%;
+		bottom: calc(100% + 7px);
+		z-index: 20;
+		width: max-content;
+		padding: 4px 7px;
+		border: 1px solid var(--border-strong);
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+		color: var(--text);
+		font-family: var(--font-sans);
+		font-size: 9px;
+		font-weight: 450;
+		line-height: 1.2;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transform: translate(-50%, 3px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+
+	.engage.feed .engage-item:hover::after,
+	.engage.feed .engage-item:focus-visible::after {
+		opacity: 1;
+		transform: translate(-50%, 0);
 	}
 
 	.engage-action:focus-visible {

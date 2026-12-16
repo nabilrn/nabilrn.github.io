@@ -215,19 +215,19 @@ const experienceItems = [
     .resume-cta:hover,
     .resume-cta:focus-visible {
         color: #fff;
-        border-color: color-mix(in srgb, var(--text) 66%, var(--border));
+        border-color: color-mix(in srgb, #4285f4 58%, var(--border));
         background: linear-gradient(
             180deg,
-            color-mix(in srgb, var(--text) 42%, var(--surface)) 0%,
-            color-mix(in srgb, var(--text) 20%, var(--surface)) 19%,
+            color-mix(in srgb, #4285f4 26%, var(--surface)) 0%,
+            color-mix(in srgb, var(--text) 18%, var(--surface)) 19%,
             color-mix(in srgb, var(--text) 10%, var(--bg)) 52%,
-            color-mix(in srgb, var(--text) 27%, var(--surface)) 78%,
+            color-mix(in srgb, var(--text) 24%, var(--surface)) 78%,
             color-mix(in srgb, var(--text) 13%, var(--bg)) 100%
         );
         box-shadow:
             inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent),
             inset 0 -1px 0 color-mix(in srgb, #000 28%, transparent),
-            0 0 16px color-mix(in srgb, var(--text) 14%, transparent);
+            0 0 16px color-mix(in srgb, #4285f4 24%, transparent);
         transform: translateY(-1px);
         outline: none;
     }
@@ -317,7 +317,8 @@ const experienceItems = [
 
     .resume-cta:hover :global(svg),
     .resume-cta:focus-visible :global(svg) {
-        transform: scale(1.04);
+        color: #4285f4;
+        transform: scale(1.06);
     }
 
     @keyframes resume-glint {

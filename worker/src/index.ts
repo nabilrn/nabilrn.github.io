@@ -24,6 +24,24 @@ interface LegacyKVNamespace {
   get(key: string): Promise<string | null>;
 }
 
+interface R2PutOptions {
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+  };
+}
+
+interface R2ObjectHead {
+  key: string;
+  size: number;
+  etag?: string;
+}
+
+interface R2Bucket {
+  head(key: string): Promise<R2ObjectHead | null>;
+  put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob, options?: R2PutOptions): Promise<unknown>;
+}
+
 interface WorkerExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
 }
@@ -43,6 +61,7 @@ export interface Env {
   READ_LIMITER: RateLimiter;
   WRITE_LIMITER: RateLimiter;
   LEGACY_METRICS?: LegacyKVNamespace;
+  ASSETS_BUCKET?: R2Bucket;
   ALLOWED_ORIGIN?: string;
   GITHUB_REPO?: string;
   GITHUB_TOKEN?: string;
@@ -58,6 +77,16 @@ type HourVisitorsRow = {
   visitors: number;
 };
 
+type DayViewsRow = {
+  day: string;
+  views: number;
+};
+
+type DayVisitorsRow = {
+  day: string;
+  visitors: number;
+};
+
 type VisitorCountRow = {
   visitors: number;
 };
@@ -67,12 +96,30 @@ type TopPageRow = {
   views: number;
 };
 
+type PostMetricsSnapshotRow = {
+  post_id: string;
+  views: number;
+  likes: number;
+  shares: number;
+  updated_at: string;
+};
+
+type AnalyticsRange = '24h' | '7d' | '14d' | '30d';
+
+const VALID_RANGES: Record<AnalyticsRange, number> = {
+  '24h': 1,
+  '7d': 7,
+  '14d': 14,
+  '30d': 30,
+};
+
 const ROLLING_HOURS = 24;
 const MAX_BODY_BYTES = 4096;
 const ANALYTICS_RETENTION_DAYS = 90;
 const SUMMARY_CACHE_TTL_SECONDS = 30;
+const HISTORICAL_SUMMARY_CACHE_TTL_SECONDS = 300;
 const GITHUB_CACHE_TTL_SECONDS = 3600;
-const SUMMARY_CACHE_KEY = 'https://cache.internal/portfolio-metrics/analytics-summary';
+const SUMMARY_CACHE_PREFIX = 'https://cache.internal/portfolio-metrics/analytics-summary';
 const DEFAULT_GITHUB_REPO = 'nabilrn/nabilrn.github.io';
 
 function normalizeRoutePath(pathname: string) {
@@ -215,18 +262,92 @@ function utcHourKey(date = new Date()) {
   return date.toISOString().slice(0, 13);
 }
 
+function utcDayKey(date = new Date()) {
+  return date.toISOString().slice(0, 10);
+}
+
 function utcHourStart(hour: string) {
   return `${hour}:00:00.000Z`;
 }
 
-function rollingHours() {
-  const currentHour = new Date();
+function utcDayStart(day: string) {
+  return `${day}T00:00:00.000Z`;
+}
+
+function addUtcDays(date: Date, days: number) {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function rollingHours(now = new Date()) {
+  const currentHour = new Date(now.getTime());
   currentHour.setUTCMinutes(0, 0, 0);
   return Array.from({ length: ROLLING_HOURS }, (_, index) => {
     const date = new Date(currentHour);
     date.setUTCHours(date.getUTCHours() - (ROLLING_HOURS - 1 - index));
     return utcHourKey(date);
   });
+}
+
+function calendarDayHours(dayKey: string) {
+  return Array.from({ length: 24 }, (_, hour) => `${dayKey}T${String(hour).padStart(2, '0')}`);
+}
+
+function calendarDayRange(endDay: Date, count: number) {
+  const normalizedEnd = new Date(Date.UTC(endDay.getUTCFullYear(), endDay.getUTCMonth(), endDay.getUTCDate()));
+  return Array.from({ length: count }, (_, index) =>
+    utcDayKey(addUtcDays(normalizedEnd, -(count - 1 - index))),
+  );
+}
+
+type SummaryQuery = {
+  range: AnalyticsRange;
+  offset: number;
+  date?: string;
+};
+
+function parseSummaryQuery(url: URL, now = new Date()): SummaryQuery | { error: string } {
+  const rawDate = url.searchParams.get('date')?.trim();
+  const rawRange = url.searchParams.get('range')?.trim() || '24h';
+  const rawOffset = url.searchParams.get('offset')?.trim();
+
+  if (rawDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      return { error: 'Invalid date parameter. Expected YYYY-MM-DD.' };
+    }
+    const parsed = new Date(`${rawDate}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime()) || utcDayKey(parsed) !== rawDate) {
+      return { error: 'Invalid calendar date.' };
+    }
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const diffDays = Math.round((todayUtc.getTime() - parsed.getTime()) / 86_400_000);
+    if (diffDays < 0 || diffDays >= ANALYTICS_RETENTION_DAYS) {
+      return { error: 'Date is outside the 90-day analytics window.' };
+    }
+    return { range: '24h', offset: diffDays, date: rawDate };
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(VALID_RANGES, rawRange)) {
+    return { error: 'Invalid range parameter. Expected 24h, 7d, 14d, or 30d.' };
+  }
+  const range = rawRange as AnalyticsRange;
+
+  let offset = 0;
+  if (rawOffset !== undefined && rawOffset !== '') {
+    if (!/^\d{1,2}$/.test(rawOffset)) {
+      return { error: 'Invalid offset parameter.' };
+    }
+    offset = Number(rawOffset);
+  }
+
+  const windowDays = VALID_RANGES[range];
+  const maxOffset = Math.max(0, Math.floor((ANALYTICS_RETENTION_DAYS - 1) / windowDays));
+  if (offset < 0 || offset > maxOffset) {
+    return { error: 'Offset is outside the 90-day analytics window.' };
+  }
+
+  return { range, offset };
 }
 
 type EngagementRow = {
@@ -317,32 +438,129 @@ function siteViewStatements(db: D1Database, path: string, visitorId: string) {
   ];
 }
 
-async function getAnalyticsSummary(db: D1Database) {
-  const hours = rollingHours();
-  const startHour = hours[0] ?? utcHourKey();
-  const endHour = hours.at(-1) ?? utcHourKey();
+async function getAnalyticsSummary(
+  db: D1Database,
+  query: SummaryQuery = { range: '24h', offset: 0 },
+  now = new Date(),
+) {
+  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+  if (query.range === '24h') {
+    const isRolling = query.offset === 0 && !query.date;
+    const selectedDay = query.date ?? utcDayKey(addUtcDays(todayUtc, -query.offset));
+    const hours = isRolling ? rollingHours(now) : calendarDayHours(selectedDay);
+    const startHour = hours[0] ?? utcHourKey(now);
+    const endHour = hours.at(-1) ?? utcHourKey(now);
+
+    const [viewsResult, visitorsResult, uniqueVisitorRow, topPageRow] = await Promise.all([
+      db
+        .prepare(`
+          SELECT hour, SUM(views) AS views
+          FROM analytics_hourly
+          WHERE hour BETWEEN ?1 AND ?2
+          GROUP BY hour
+          ORDER BY hour ASC
+        `)
+        .bind(startHour, endHour)
+        .all<HourViewsRow>(),
+      db
+        .prepare(`
+          SELECT hour, COUNT(*) AS visitors
+          FROM analytics_hourly_visitors
+          WHERE hour BETWEEN ?1 AND ?2
+          GROUP BY hour
+          ORDER BY hour ASC
+        `)
+        .bind(startHour, endHour)
+        .all<HourVisitorsRow>(),
+      db
+        .prepare(`
+          SELECT COUNT(DISTINCT visitor_id) AS visitors
+          FROM analytics_hourly_visitors
+          WHERE hour BETWEEN ?1 AND ?2
+        `)
+        .bind(startHour, endHour)
+        .first<VisitorCountRow>(),
+      db
+        .prepare(`
+          SELECT path, SUM(views) AS views
+          FROM analytics_hourly
+          WHERE hour BETWEEN ?1 AND ?2
+          GROUP BY path
+          ORDER BY views DESC, path ASC
+          LIMIT 1
+        `)
+        .bind(startHour, endHour)
+        .first<TopPageRow>(),
+    ]);
+
+    const viewsByHour = new Map(
+      (viewsResult.results ?? []).map((row) => [row.hour, Number(row.views ?? 0)]),
+    );
+    const visitorsByHour = new Map(
+      (visitorsResult.results ?? []).map((row) => [row.hour, Number(row.visitors ?? 0)]),
+    );
+
+    const last24Hours = hours.map((hour) => ({
+      hour: utcHourStart(hour),
+      views: viewsByHour.get(hour) ?? 0,
+      visitors: visitorsByHour.get(hour) ?? 0,
+    }));
+    const pageviews = last24Hours.reduce((sum, point) => sum + point.views, 0);
+
+    return {
+      generatedAt: now.toISOString(),
+      range: '24h' as const,
+      granularity: 'hour' as const,
+      offset: query.offset,
+      ...(isRolling ? {} : { date: selectedDay }),
+      start: last24Hours[0]?.hour ?? now.toISOString(),
+      end: last24Hours.at(-1)?.hour ?? now.toISOString(),
+      hasOlder: query.offset + 1 < ANALYTICS_RETENTION_DAYS,
+      hasNewer: !isRolling,
+      visitors: Number(uniqueVisitorRow?.visitors ?? 0),
+      pageviews,
+      topPage: topPageRow
+        ? { path: topPageRow.path, views: Number(topPageRow.views ?? 0) }
+        : { path: '/', views: 0 },
+      series: last24Hours.map((point) => ({
+        bucket: point.hour,
+        views: point.views,
+        visitors: point.visitors,
+      })),
+      last24Hours,
+    };
+  }
+
+  const windowDays = VALID_RANGES[query.range];
+  const endDate = addUtcDays(todayUtc, -(query.offset * windowDays));
+  const days = calendarDayRange(endDate, windowDays);
+  const startDay = days[0] ?? utcDayKey(todayUtc);
+  const endDay = days.at(-1) ?? utcDayKey(todayUtc);
+  const startHour = `${startDay}T00`;
+  const endHour = `${endDay}T23`;
 
   const [viewsResult, visitorsResult, uniqueVisitorRow, topPageRow] = await Promise.all([
     db
       .prepare(`
-        SELECT hour, SUM(views) AS views
+        SELECT substr(hour, 1, 10) AS day, SUM(views) AS views
         FROM analytics_hourly
         WHERE hour BETWEEN ?1 AND ?2
-        GROUP BY hour
-        ORDER BY hour ASC
+        GROUP BY day
+        ORDER BY day ASC
       `)
       .bind(startHour, endHour)
-      .all<HourViewsRow>(),
+      .all<DayViewsRow>(),
     db
       .prepare(`
-        SELECT hour, COUNT(*) AS visitors
+        SELECT substr(hour, 1, 10) AS day, COUNT(DISTINCT visitor_id) AS visitors
         FROM analytics_hourly_visitors
         WHERE hour BETWEEN ?1 AND ?2
-        GROUP BY hour
-        ORDER BY hour ASC
+        GROUP BY day
+        ORDER BY day ASC
       `)
       .bind(startHour, endHour)
-      .all<HourVisitorsRow>(),
+      .all<DayVisitorsRow>(),
     db
       .prepare(`
         SELECT COUNT(DISTINCT visitor_id) AS visitors
@@ -364,28 +582,36 @@ async function getAnalyticsSummary(db: D1Database) {
       .first<TopPageRow>(),
   ]);
 
-  const viewsByHour = new Map(
-    (viewsResult.results ?? []).map((row) => [row.hour, Number(row.views ?? 0)]),
+  const viewsByDay = new Map(
+    (viewsResult.results ?? []).map((row) => [row.day, Number(row.views ?? 0)]),
   );
-  const visitorsByHour = new Map(
-    (visitorsResult.results ?? []).map((row) => [row.hour, Number(row.visitors ?? 0)]),
+  const visitorsByDay = new Map(
+    (visitorsResult.results ?? []).map((row) => [row.day, Number(row.visitors ?? 0)]),
   );
 
-  const last24Hours = hours.map((hour) => ({
-    hour: utcHourStart(hour),
-    views: viewsByHour.get(hour) ?? 0,
-    visitors: visitorsByHour.get(hour) ?? 0,
+  const series = days.map((day) => ({
+    bucket: day,
+    views: viewsByDay.get(day) ?? 0,
+    visitors: visitorsByDay.get(day) ?? 0,
   }));
-  const pageviews = last24Hours.reduce((sum, point) => sum + point.views, 0);
+  const pageviews = series.reduce((sum, point) => sum + point.views, 0);
+  const maxOffset = Math.max(0, Math.floor((ANALYTICS_RETENTION_DAYS - 1) / windowDays));
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt: now.toISOString(),
+    range: query.range,
+    granularity: 'day' as const,
+    offset: query.offset,
+    start: utcDayStart(startDay),
+    end: utcDayStart(endDay),
+    hasOlder: query.offset < maxOffset,
+    hasNewer: query.offset > 0,
     visitors: Number(uniqueVisitorRow?.visitors ?? 0),
     pageviews,
     topPage: topPageRow
       ? { path: topPageRow.path, views: Number(topPageRow.views ?? 0) }
       : { path: '/', views: 0 },
-    last24Hours,
+    series,
   };
 }
 
@@ -441,31 +667,53 @@ async function setLikeState(db: D1Database, postId: string, visitorId: string, r
   ]);
 }
 
-async function getCachedAnalyticsSummary(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
+function summaryCacheKey(query: SummaryQuery) {
+  return query.date
+    ? `${SUMMARY_CACHE_PREFIX}?date=${encodeURIComponent(query.date)}`
+    : `${SUMMARY_CACHE_PREFIX}?range=${query.range}&offset=${query.offset}`;
+}
+
+async function getCachedAnalyticsSummary(
+  request: Request,
+  env: Env,
+  query: SummaryQuery,
+  ctx?: WorkerExecutionContext,
+): Promise<Response> {
+  const key = summaryCacheKey(query);
+  const ttl = query.offset === 0 && !query.date
+    ? SUMMARY_CACHE_TTL_SECONDS
+    : HISTORICAL_SUMMARY_CACHE_TTL_SECONDS;
   const cache = defaultCache();
   if (cache) {
-    const cached = await cache.match(SUMMARY_CACHE_KEY);
+    const cached = await cache.match(key);
     if (cached) {
       return json(request, env, await cached.json(), { headers: { 'X-Cache': 'HIT' } });
     }
   }
 
-  const summary = await getAnalyticsSummary(readOnlyDb(env.DB));
+  const summary = await getAnalyticsSummary(readOnlyDb(env.DB), query);
   if (cache) {
     const entry = new Response(JSON.stringify(summary), {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': `public, max-age=${SUMMARY_CACHE_TTL_SECONDS}`,
+        'Cache-Control': `public, max-age=${ttl}`,
       },
     });
-    scheduleWork(ctx, cache.put(SUMMARY_CACHE_KEY, entry));
+    scheduleWork(ctx, cache.put(key, entry));
   }
   return json(request, env, summary, { headers: { 'X-Cache': 'MISS' } });
 }
 
 function invalidateSummaryCache(ctx?: WorkerExecutionContext) {
   const cache = defaultCache();
-  if (cache) scheduleWork(ctx, cache.delete(SUMMARY_CACHE_KEY));
+  if (!cache) return;
+  const liveKeys: SummaryQuery[] = [
+    { range: '24h', offset: 0 },
+    { range: '7d', offset: 0 },
+    { range: '14d', offset: 0 },
+    { range: '30d', offset: 0 },
+  ];
+  scheduleWork(ctx, Promise.all(liveKeys.map((query) => cache.delete(summaryCacheKey(query)))));
 }
 
 function parseCompactCount(raw: unknown): number | null {
@@ -542,6 +790,46 @@ async function getGitHubStats(request: Request, env: Env, ctx?: WorkerExecutionC
   return json(request, env, payload, { headers: { 'X-Cache': 'MISS' } });
 }
 
+async function backupMetricsToR2(db: D1Database, bucket: R2Bucket | undefined, now = new Date()) {
+  if (!bucket) return null;
+  const day = utcDayKey(now);
+  const [postsResult, dailyResult] = await Promise.all([
+    db
+      .prepare('SELECT post_id, views, likes, shares, updated_at FROM post_metrics ORDER BY post_id ASC')
+      .bind()
+      .all<PostMetricsSnapshotRow>(),
+    db
+      .prepare(`
+        SELECT substr(hour, 1, 10) AS day, SUM(views) AS views
+        FROM analytics_hourly
+        GROUP BY day
+        ORDER BY day DESC
+        LIMIT ?1
+      `)
+      .bind(ANALYTICS_RETENTION_DAYS)
+      .all<DayViewsRow>(),
+  ]);
+
+  const snapshot = JSON.stringify({
+    generatedAt: now.toISOString(),
+    day,
+    postMetrics: postsResult.results ?? [],
+    dailyPageviews: dailyResult.results ?? [],
+  });
+  const key = `backups/d1-${day}.json`;
+  const options: R2PutOptions = {
+    httpMetadata: {
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: 'private, no-store',
+    },
+  };
+  await Promise.all([
+    bucket.put(key, snapshot, options),
+    bucket.put('backups/latest.json', snapshot, options),
+  ]);
+  return key;
+}
+
 async function pruneOldAnalytics(db: D1Database, now = new Date()) {
   const cutoff = new Date(now.getTime() - ANALYTICS_RETENTION_DAYS * 24 * 60 * 60 * 1000);
   const cutoffHour = utcHourKey(cutoff);
@@ -569,6 +857,7 @@ async function handleRequest(request: Request, env: Env, ctx?: WorkerExecutionCo
     const knownRoute = pathname === '/analytics/summary'
       || pathname === '/analytics/view'
       || pathname === '/stats/github'
+      || pathname === '/health'
       || Boolean(postId);
     if (!knownRoute) return json(request, env, { error: 'Not found' }, { status: 404 });
     if (request.method === 'GET' || request.method === 'POST') {
@@ -583,11 +872,37 @@ async function handleRequest(request: Request, env: Env, ctx?: WorkerExecutionCo
       }
     }
 
+    if (pathname === '/health') {
+      if (request.method !== 'GET') {
+        return json(request, env, { error: 'Method not allowed' }, { status: 405 });
+      }
+      const cf = (request as Request & { cf?: { colo?: string } }).cf;
+      const [dbPing, bgmHead] = await Promise.all([
+        readOnlyDb(env.DB).prepare('SELECT 1 AS ok').bind().first<{ ok: number }>().catch(() => null),
+        env.ASSETS_BUCKET?.head('audio/2_23_AM.mp3').catch(() => null) ?? Promise.resolve(null),
+      ]);
+      return json(request, env, {
+        ok: Boolean(dbPing?.ok),
+        service: 'portfolio-metrics-api',
+        colo: cf?.colo ?? 'LOCAL',
+        storage: {
+          d1: Boolean(dbPing?.ok),
+          r2: Boolean(env.ASSETS_BUCKET),
+          r2AudioBytes: bgmHead?.size ?? 0,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     if (pathname === '/analytics/summary') {
       if (request.method !== 'GET') {
         return json(request, env, { error: 'Method not allowed' }, { status: 405 });
       }
-      return getCachedAnalyticsSummary(request, env, ctx);
+      const parsed = parseSummaryQuery(url);
+      if ('error' in parsed) {
+        return badRequest(request, env, parsed.error);
+      }
+      return getCachedAnalyticsSummary(request, env, parsed, ctx);
     }
 
     if (pathname === '/stats/github') {
@@ -675,7 +990,7 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const start = Date.now();
     const path = normalizeRoutePath(new URL(request.url).pathname);
-    const route = path === '/analytics/summary' || path === '/analytics/view' || path === '/stats/github'
+    const route = path === '/analytics/summary' || path === '/analytics/view' || path === '/stats/github' || path === '/health'
       ? path : path.startsWith('/metrics/') ? '/metrics/:post' : 'other';
     let response: Response;
     try {
@@ -695,10 +1010,13 @@ export default {
 
   async scheduled(controller, env): Promise<void> {
     const start = Date.now();
-    const cutoffHour = await pruneOldAnalytics(env.DB, new Date(controller.scheduledTime || Date.now()));
+    const now = new Date(controller.scheduledTime || Date.now());
+    const backupKey = await backupMetricsToR2(env.DB, env.ASSETS_BUCKET, now).catch(() => null);
+    const cutoffHour = await pruneOldAnalytics(env.DB, now);
     console.log(JSON.stringify({
       event: 'analytics_retention_prune',
       cron: controller.cron,
+      backupKey,
       cutoffHour,
       durationMs: Date.now() - start,
     }));

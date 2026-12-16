@@ -257,10 +257,16 @@ test('GET /stats/github returns normalized repository stars and falls back when 
   }
 });
 
-test('scheduled retention prunes analytics rows older than 90 days while keeping recent buckets', async (t) => {
+test('scheduled retention prunes analytics rows older than 90 days while keeping recent buckets and writing R2 backup', async (t) => {
   const DB = sqliteFixture(t);
-  const workerEnv = env({ DB });
+  const stored = new Map();
+  const ASSETS_BUCKET = {
+    async head(key) { return stored.has(key) ? { key, size: stored.get(key).length } : null; },
+    async put(key, value) { stored.set(key, String(value)); },
+  };
+  const workerEnv = env({ DB, ASSETS_BUCKET });
   await DB.batch([
+    DB.prepare("INSERT INTO post_metrics (post_id, views, likes, shares) VALUES ('linux', 12, 3, 2)").bind(),
     DB.prepare("INSERT INTO analytics_hourly (hour, path, views) VALUES ('2025-01-01T00', '/', 9)").bind(),
     DB.prepare("INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES ('2025-01-01T00', 'old-v')").bind(),
     DB.prepare("INSERT INTO analytics_hourly (hour, path, views) VALUES ('2026-12-16T07', '/', 3)").bind(),
@@ -273,4 +279,71 @@ test('scheduled retention prunes analytics rows older than 90 days while keeping
   const remainingVisitors = await DB.prepare('SELECT hour, visitor_id FROM analytics_hourly_visitors ORDER BY hour').bind().all();
   assert.deepEqual(remainingHours.results.map((row) => ({ ...row })), [{ hour: '2026-12-16T07', views: 3 }]);
   assert.deepEqual(remainingVisitors.results.map((row) => ({ ...row })), [{ hour: '2026-12-16T07', visitor_id: 'new-v' }]);
+  assert.ok(stored.has('backups/d1-2026-12-16.json'));
+  assert.ok(stored.has('backups/latest.json'));
+  const backup = JSON.parse(stored.get('backups/d1-2026-12-16.json'));
+  assert.equal(backup.postMetrics.length, 1);
+  assert.equal(backup.postMetrics[0].post_id, 'linux');
+});
+
+test('GET /analytics/summary supports 7d/30d time-series, offset, date drill-down, and rejects invalid params', async (t) => {
+  const DB = sqliteFixture(t);
+  const workerEnv = env({ DB });
+  const now = new Date();
+  const dayOffset = (daysAgo) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo));
+    return d.toISOString().slice(0, 10);
+  };
+  const d1 = dayOffset(1);
+  const d3 = dayOffset(3);
+  await DB.batch([
+    DB.prepare('INSERT INTO analytics_hourly (hour, path, views) VALUES (?1, ?2, ?3)').bind(`${d1}T10`, '/', 4),
+    DB.prepare('INSERT INTO analytics_hourly (hour, path, views) VALUES (?1, ?2, ?3)').bind(`${d1}T14`, '/blog/', 6),
+    DB.prepare('INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES (?1, ?2)').bind(`${d1}T10`, 'v1'),
+    DB.prepare('INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES (?1, ?2)').bind(`${d1}T14`, 'v2'),
+    DB.prepare('INSERT INTO analytics_hourly (hour, path, views) VALUES (?1, ?2, ?3)').bind(`${d3}T08`, '/', 5),
+    DB.prepare('INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES (?1, ?2)').bind(`${d3}T08`, 'v1'),
+  ]);
+
+  const res7d = await worker.fetch(new Request(api + '/api/analytics/summary?range=7d'), workerEnv);
+  assert.equal(res7d.status, 200);
+  const data7d = await res7d.json();
+  assert.equal(data7d.range, '7d');
+  assert.equal(data7d.granularity, 'day');
+  assert.equal(data7d.series.length, 7);
+  assert.equal(data7d.pageviews, 15);
+  assert.equal(data7d.visitors, 2);
+  assert.equal(data7d.topPage.path, '/');
+  assert.equal(data7d.hasOlder, true);
+  assert.equal(data7d.hasNewer, false);
+
+  const resDay = await worker.fetch(new Request(api + `/api/analytics/summary?date=${d1}`), workerEnv);
+  assert.equal(resDay.status, 200);
+  const dataDay = await resDay.json();
+  assert.equal(dataDay.granularity, 'hour');
+  assert.equal(dataDay.date, d1);
+  assert.equal(dataDay.series.length, 24);
+  assert.equal(dataDay.last24Hours.length, 24);
+  assert.equal(dataDay.pageviews, 10);
+  assert.equal(dataDay.visitors, 2);
+  assert.equal(dataDay.topPage.path, '/blog/');
+
+  assert.equal((await worker.fetch(new Request(api + '/analytics/summary?range=99d'), workerEnv)).status, 400);
+  assert.equal((await worker.fetch(new Request(api + '/analytics/summary?offset=-1'), workerEnv)).status, 400);
+  assert.equal((await worker.fetch(new Request(api + '/analytics/summary?date=2020-01-01'), workerEnv)).status, 400);
+});
+
+test('GET /api/health reports D1 and R2 storage status', async (t) => {
+  const DB = sqliteFixture(t);
+  const ASSETS_BUCKET = {
+    async head(key) { return key === 'audio/2_23_AM.mp3' ? { key, size: 7840430 } : null; },
+    async put() {},
+  };
+  const res = await worker.fetch(new Request(api + '/api/health'), env({ DB, ASSETS_BUCKET }));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.storage.d1, true);
+  assert.equal(data.storage.r2, true);
+  assert.equal(data.storage.r2AudioBytes, 7840430);
 });

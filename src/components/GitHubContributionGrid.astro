@@ -89,6 +89,23 @@ const formatTooltipDate = (date: string) => {
         timeZone: 'UTC',
     }).format(value);
 };
+const cellSize = 11;
+const cellGap = 1;
+const cellPitch = cellSize + cellGap;
+const gridWidth = weekCount * cellPitch - cellGap;
+const gridHeight = 7 * cellPitch - cellGap;
+const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const contributionRectsHtml = days
+    .map((day, index) => {
+        if (day.isFuture) return '';
+        const col = Math.floor(index / 7);
+        const row = index % 7;
+        const tooltip = escapeAttr(copy.contributionLabel(day.count, formatTooltipDate(day.date)));
+        const tab = day.date === lastDate ? '0' : '-1';
+        const lvl = day.level > 0 ? ` data-level="${day.level}"` : '';
+        return `<rect class="contribution-day" x="${col * cellPitch}" y="${row * cellPitch}" width="${cellSize}" height="${cellSize}" role="img"${lvl} aria-label="${tooltip}" tabindex="${tab}"/>`;
+    })
+    .join('');
 ---
 
 <figure class="contribution-panel" aria-labelledby="github-activity-caption">
@@ -101,28 +118,25 @@ const formatTooltipDate = (date: string) => {
                     ))}
                 </div>
 
-                <div class="contribution-grid">
-                    {days.map((day) => {
-                        if (day.isFuture) return <span class="contribution-day is-future"></span>;
-
-                        const tooltip = copy.contributionLabel(day.count, formatTooltipDate(day.date));
-                        return (
-                            <span
-                                class="contribution-day"
-                                role="img"
-                                data-level={day.level}
-                                aria-label={tooltip}
-                                tabindex={day.date === lastDate ? '0' : '-1'}
-                            ></span>
-                        );
-                    })}
-                </div>
+                <svg
+                    class="contribution-grid"
+                    viewBox={`0 0 ${gridWidth} ${gridHeight}`}
+                    preserveAspectRatio="xMinYMin meet"
+                    aria-label={copy.chartAlt}
+                    set:html={contributionRectsHtml}
+                />
             </div>
 
             <figcaption id="github-activity-caption" class="graph-footer">
                 <span class="graph-caption">
                     {copy.totalLabel(total)}, {formatFigureDate(firstDate)} — {formatFigureDate(lastDate)}. Source:{' '}
-                    <a href={`https://github.com/${username}`} target="_blank" rel="noopener">GitHub</a>.
+                    <a
+                        class="contribution-source-link"
+                        href={`https://github.com/${username}`}
+                        target="_blank"
+                        rel="noopener"
+                        data-tooltip={`View @${username} on GitHub`}
+                    >GitHub</a>.
                 </span>
 
                 <span class="contribution-legend" aria-hidden="true">
@@ -153,13 +167,16 @@ const formatTooltipDate = (date: string) => {
     }
 
     .contribution-panel {
-        --cell-gap: 1px;
-        --cell-size: clamp(8px, calc((100cqw - 52px) / 53), 12px);
-        --level-0: color-mix(in srgb, var(--muted) 9%, transparent);
-        --level-1: color-mix(in srgb, var(--muted) 24%, transparent);
-        --level-2: color-mix(in srgb, var(--muted) 42%, transparent);
-        --level-3: color-mix(in srgb, var(--muted) 62%, transparent);
-        --level-4: color-mix(in srgb, var(--muted) 84%, transparent);
+        --level-0: #1b1b1b;
+        --level-1: #303030;
+        --level-2: #4b4b4b;
+        --level-3: #6c6c6c;
+        --level-4: #9a9a9a;
+        --gh-green-0: #233a2c;
+        --gh-green-1: #0e4429;
+        --gh-green-2: #006d32;
+        --gh-green-3: #26a641;
+        --gh-green-4: #39d353;
 
         position: relative;
         width: 100%;
@@ -169,25 +186,32 @@ const formatTooltipDate = (date: string) => {
         display: flex;
         flex-direction: column;
         justify-content: center;
-        container-type: inline-size;
         overflow: visible;
     }
 
+    :global(html[data-theme='light']) .contribution-panel {
+        --level-0: #eaeaea;
+        --level-1: #cfcfcf;
+        --level-2: #a8a8a8;
+        --level-3: #757575;
+        --level-4: #404040;
+        --gh-green-0: #d1f4d9;
+        --gh-green-1: #9be9a8;
+        --gh-green-2: #40c463;
+        --gh-green-3: #30a14e;
+        --gh-green-4: #216e39;
+    }
+
     .contribution-calendar {
-        width: max-content;
-        max-width: 100%;
+        width: 100%;
+        max-width: 635px;
         padding-top: 0;
         overflow: visible;
     }
 
-    .month-row,
-    .contribution-grid {
-        display: grid;
-        grid-template-columns: repeat(var(--week-count), var(--cell-size));
-        column-gap: var(--cell-gap);
-    }
-
     .month-row {
+        display: grid;
+        grid-template-columns: repeat(var(--week-count), minmax(0, 1fr));
         min-height: 12px;
         margin-bottom: 5px;
         color: var(--muted);
@@ -202,50 +226,63 @@ const formatTooltipDate = (date: string) => {
     }
 
     .contribution-grid {
-        grid-template-rows: repeat(7, var(--cell-size));
-        grid-auto-flow: column;
-        row-gap: var(--cell-gap);
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
         contain: layout style;
     }
 
-    .contribution-day,
+    .contribution-grid :global(.contribution-day) {
+        fill: var(--level-0);
+        cursor: default;
+        transition: fill 130ms ease;
+    }
+
+    .contribution-grid :global(.contribution-day[data-level='1']) { fill: var(--level-1); }
+    .contribution-grid :global(.contribution-day[data-level='2']) { fill: var(--level-2); }
+    .contribution-grid :global(.contribution-day[data-level='3']) { fill: var(--level-3); }
+    .contribution-grid :global(.contribution-day[data-level='4']) { fill: var(--level-4); }
+
+    /* Hovering the contribution calendar smoothly brings active cells alive in
+       authentic GitHub greens while keeping the resting board monochrome. */
+    .contribution-grid:hover :global(.contribution-day[data-level='1']) { fill: var(--gh-green-1); }
+    .contribution-grid:hover :global(.contribution-day[data-level='2']) { fill: var(--gh-green-2); }
+    .contribution-grid:hover :global(.contribution-day[data-level='3']) { fill: var(--gh-green-3); }
+    .contribution-grid:hover :global(.contribution-day[data-level='4']) { fill: var(--gh-green-4); }
+
+    .contribution-grid :global(.contribution-day:hover),
+    .contribution-grid :global(.contribution-day:focus-visible) {
+        fill: var(--gh-green-4);
+        stroke: var(--text);
+        stroke-width: 1.25;
+        outline: none;
+    }
+
+    .contribution-grid :global(.contribution-day:not([data-level]):hover),
+    .contribution-grid :global(.contribution-day:not([data-level]):focus-visible) {
+        fill: var(--gh-green-0);
+    }
+
     .legend-cell {
-        width: var(--cell-size);
-        height: var(--cell-size);
+        width: 8px;
+        height: 8px;
         display: block;
         border: 0;
         border-radius: 0;
         background: var(--level-0);
+        transition: background-color 140ms ease;
     }
 
-    .contribution-day[data-level='1'],
     .legend-cell[data-level='1'] { background: var(--level-1); }
-    .contribution-day[data-level='2'],
     .legend-cell[data-level='2'] { background: var(--level-2); }
-    .contribution-day[data-level='3'],
     .legend-cell[data-level='3'] { background: var(--level-3); }
-    .contribution-day[data-level='4'],
     .legend-cell[data-level='4'] { background: var(--level-4); }
 
-    .contribution-day.is-future {
-        visibility: hidden;
-    }
-
-    .contribution-day:not(.is-future) {
-        cursor: default;
-    }
-
-    .contribution-day:hover,
-    .contribution-day:focus-visible {
-        outline: 1px solid color-mix(in srgb, var(--text) 78%, transparent);
-        outline-offset: 1px;
-        background: color-mix(in srgb, var(--text) 88%, transparent);
-        z-index: 2;
-    }
-
-    .contribution-day:focus-visible {
-        outline-width: 2px;
-    }
+    .contribution-panel:hover .legend-cell[data-level='1'] { background: var(--gh-green-1); }
+    .contribution-panel:hover .legend-cell[data-level='2'] { background: var(--gh-green-2); }
+    .contribution-panel:hover .legend-cell[data-level='3'] { background: var(--gh-green-3); }
+    .contribution-panel:hover .legend-cell[data-level='4'] { background: var(--gh-green-4); }
 
     .graph-footer {
         width: 100%;
@@ -262,14 +299,58 @@ const formatTooltipDate = (date: string) => {
         font-family: var(--font-sans);
         font-size: 10px;
         line-height: 1.35;
-        text-wrap: balance;
     }
 
-    .graph-caption a {
+    .contribution-source-link {
+        position: relative;
+        display: inline-block;
         color: var(--text);
         text-decoration: underline;
         text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
         text-underline-offset: 2px;
+        transition: color 140ms ease, text-decoration-color 140ms ease;
+    }
+
+    .contribution-source-link:hover,
+    .contribution-source-link:focus-visible {
+        color: #3fb950;
+        text-decoration-color: #3fb950;
+        outline: none;
+    }
+
+    :global(html[data-theme='light']) .contribution-source-link:hover,
+    :global(html[data-theme='light']) .contribution-source-link:focus-visible {
+        color: #1f883d;
+        text-decoration-color: #1f883d;
+    }
+
+    .contribution-source-link::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 7px);
+        z-index: 25;
+        width: max-content;
+        padding: 4px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: color-mix(in srgb, var(--surface) 96%, var(--bg));
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 9px;
+        font-weight: 450;
+        line-height: 1.2;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate(-50%, 3px);
+        transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .contribution-source-link:hover::after,
+    .contribution-source-link:focus-visible::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
     }
 
     .contribution-legend {
@@ -280,10 +361,6 @@ const formatTooltipDate = (date: string) => {
         font-family: var(--font-sans);
         font-size: 9.5px;
         white-space: nowrap;
-    }
-
-    .contribution-legend .legend-cell {
-        --cell-size: 8px;
     }
 
     .contribution-fallback {
@@ -326,10 +403,6 @@ const formatTooltipDate = (date: string) => {
             padding-bottom: 8px !important;
         }
 
-        .contribution-panel {
-            --cell-size: clamp(7px, calc((100cqw - 52px) / 53), 11.5px);
-        }
-
         .graph-footer {
             margin-top: 9px;
         }
@@ -338,29 +411,9 @@ const formatTooltipDate = (date: string) => {
         .contribution-legend {
             font-size: 9px;
         }
-
-        .contribution-legend .legend-cell {
-            --cell-size: 8px;
-        }
     }
 
     @media (max-width: 640px) {
-        .contribution-panel {
-            --cell-size: 6px;
-            --cell-gap: 2px;
-        }
-
-        .contribution-calendar {
-            max-width: 100%;
-            overflow-x: auto;
-            overflow-y: hidden;
-            scrollbar-width: none;
-        }
-
-        .contribution-calendar::-webkit-scrollbar {
-            display: none;
-        }
-
         .graph-footer {
             align-items: flex-start;
             flex-direction: column;
