@@ -13,7 +13,6 @@
     const JAKARTA_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Jakarta%2C%20Indonesia';
     const DUOLINGO_PROFILE_URL = 'https://www.duolingo.com/profile/bilcikiwir?via=share_profile_link';
 
-    let blogWasSeen = false;
     let cleanupCurrentPage: (() => void) | null = null;
 
     const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -195,19 +194,25 @@
     };
 
     const initContributionTooltips = (controller: AbortController) => {
-        const grid = document.querySelector('.contribution-grid');
+        const grid = document.querySelector<HTMLElement>('.contribution-grid');
         if (!grid) return;
         const tooltip = document.createElement('div');
         tooltip.className = 'contribution-floating-tooltip';
-        tooltip.setAttribute('role', 'tooltip');
+        tooltip.setAttribute('aria-hidden', 'true');
         document.body.appendChild(tooltip);
 
-        const hideTooltip = () => tooltip.classList.remove('is-visible');
+        const hideTooltip = () => {
+            tooltip.classList.remove('is-visible');
+            tooltip.removeAttribute('role');
+            tooltip.setAttribute('aria-hidden', 'true');
+        };
         const showTooltip = (cell: HTMLElement) => {
-            const label = cell.dataset.contributionTooltip;
+            const label = cell.getAttribute('aria-label') || cell.dataset.contributionTooltip;
             if (!label) return;
 
             tooltip.textContent = label;
+            tooltip.setAttribute('role', 'tooltip');
+            tooltip.removeAttribute('aria-hidden');
             tooltip.style.left = '0px';
             tooltip.style.top = '0px';
             tooltip.classList.add('is-visible');
@@ -221,13 +226,36 @@
             tooltip.style.top = `${top}px`;
         };
 
+        const isDayCell = (node: EventTarget | null): node is HTMLElement =>
+            node instanceof HTMLElement && node.classList.contains('contribution-day') && !node.classList.contains('is-future');
+
         const options = { capture: true, signal: controller.signal };
         const showCell = ({ target }: Event) => {
-            if (target instanceof HTMLElement && target.dataset.contributionTooltip) showTooltip(target);
+            if (isDayCell(target)) showTooltip(target);
         };
         const hideCell = ({ target }: Event) => {
-            if (target instanceof HTMLElement && target.dataset.contributionTooltip) hideTooltip();
+            if (isDayCell(target)) hideTooltip();
         };
+
+        // Roving tabindex keyboard navigation across the 53x7 contribution grid.
+        grid.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (!isDayCell(event.target)) return;
+            const step = event.key === 'ArrowRight' ? 7
+                : event.key === 'ArrowLeft' ? -7
+                    : event.key === 'ArrowDown' ? 1
+                        : event.key === 'ArrowUp' ? -1
+                            : 0;
+            if (!step) return;
+            const cells = Array.from(grid.querySelectorAll<HTMLElement>('.contribution-day:not(.is-future)'));
+            const currentIndex = cells.indexOf(event.target);
+            if (currentIndex < 0) return;
+            const next = cells[Math.max(0, Math.min(cells.length - 1, currentIndex + step))];
+            if (!next || next === event.target) return;
+            event.preventDefault();
+            event.target.tabIndex = -1;
+            next.tabIndex = 0;
+            next.focus();
+        }, { signal: controller.signal });
 
         grid.addEventListener('pointerenter', showCell, options);
         grid.addEventListener('pointerleave', hideCell, options);
@@ -277,17 +305,23 @@
         if (!tooltip) {
             tooltip = document.createElement('div');
             tooltip.className = 'analytics-floating-tooltip';
-            tooltip.setAttribute('role', 'tooltip');
+            tooltip.setAttribute('aria-hidden', 'true');
             document.body.appendChild(tooltip);
         }
 
         const activeTooltip = tooltip;
-        const hideTooltip = () => activeTooltip?.classList.remove('is-visible');
+        const hideTooltip = () => {
+            activeTooltip?.classList.remove('is-visible');
+            activeTooltip?.removeAttribute('role');
+            activeTooltip?.setAttribute('aria-hidden', 'true');
+        };
         const showTooltip = (bar: HTMLElement) => {
             if (!activeTooltip) return;
             const label = bar.dataset.analyticsTooltip;
             if (!label) return;
             activeTooltip.textContent = label;
+            activeTooltip.setAttribute('role', 'tooltip');
+            activeTooltip.removeAttribute('aria-hidden');
             activeTooltip.classList.add('is-visible');
             const rect = bar.getBoundingClientRect();
             const tip = activeTooltip.getBoundingClientRect();
@@ -393,43 +427,12 @@
 
     };
 
-    const initBlogSearch = (controller: AbortController) => {
-        const root = document.querySelector<HTMLElement>('[data-blog-feed-root]');
-        if (!root) return;
-
-        const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-post-search]'));
-        const emptyState = root.querySelector<HTMLElement>('[data-empty-state]');
-        const search = root.querySelector<HTMLInputElement>('[data-blog-search]');
-        if (!search) return;
-
-        const normalize = (value: string) => value
-            .normalize('NFKD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase();
-
-        const apply = () => {
-            const query = normalize(search.value.trim());
-            let visible = 0;
-            cards.forEach((card) => {
-                const haystack = card.dataset.postSearch ?? '';
-                const matches = !query || haystack.includes(query);
-                card.hidden = !matches;
-                if (matches) visible += 1;
-            });
-            if (emptyState) emptyState.hidden = visible > 0;
-        };
-
-        search.addEventListener('input', apply, { signal: controller.signal });
-        apply();
-    };
-
     const initPageLifecycle = () => {
         cleanupPageLifecycle();
         renderHeaderGreeting();
 
         const controller = new AbortController();
         const home = document.querySelector('.home-redesign');
-        const blog = document.querySelector('[data-blog-feed-root]');
 
         if (home) {
             ensureProfileLinks();
@@ -438,11 +441,6 @@
 
             initJakartaClock(controller);
             initExperienceOverflow(controller);
-        }
-
-        if (blog) {
-            if (blogWasSeen) initBlogSearch(controller);
-            blogWasSeen = true;
         }
 
         cleanupCurrentPage = () => {

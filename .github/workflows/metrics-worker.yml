@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          api=https://portfolio-metrics-api.nabilrizkinavisa.workers.dev
+          api=https://portfolio.nabilrn.space/api
           origin=https://portfolio.nabilrn.space
           curl -fsS --retry 3 --retry-all-errors -H "Origin: $origin" -D /tmp/metrics-headers -o /tmp/metrics-summary.json "$api/analytics/summary"
           node -e 'const s = require("/tmp/metrics-summary.json"); if (s.last24Hours?.length !== 24 || typeof s.pageviews !== "number" || typeof s.visitors !== "number") process.exit(1);'

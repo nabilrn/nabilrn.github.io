@@ -7,7 +7,12 @@
     "dev": "astro dev",
     "check": "astro check",
     "build": "astro build && node scripts/verify-homepage.mjs",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "test": "bun test tests/githubContributions.test.mjs tests/engagement-hydration.test.mjs tests/metrics-worker.test.mjs",
+    "verify:assets": "node scripts/verify-cloudflare-assets.mjs",
+    "d1:migrate:local": "bunx wrangler@4.172.1 d1 migrations apply portfolio-metrics --local --config worker/wrangler.toml",
+    "dev:api": "bunx wrangler@4.172.1 dev --config worker/wrangler.toml --local --ip 127.0.0.1 --port 8787 --var ALLOWED_ORIGIN:http://127.0.0.1:8788,http://localhost:8788,http://localhost:4321",
+    "dev:cf": "bunx wrangler@4.172.1 dev --config wrangler.jsonc --local --ip 127.0.0.1 --port 8788"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.6",

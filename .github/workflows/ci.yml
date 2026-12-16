@@ -149,7 +149,7 @@ jobs:
 
       - name: Build production site
         env:
-          PUBLIC_ENGAGEMENT_API_BASE: https://portfolio-metrics-api.nabilrizkinavisa.workers.dev
+          PUBLIC_ENGAGEMENT_API_BASE: https://portfolio.nabilrn.space/api
         run: pnpm build
 
       - name: Validate Cloudflare static assets

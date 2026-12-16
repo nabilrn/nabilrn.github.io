@@ -1,4 +1,4 @@
-export const DEFAULT_METRICS_API_BASE = 'https://portfolio-metrics-api.nabilrizkinavisa.workers.dev';
+export const DEFAULT_METRICS_API_BASE = 'https://portfolio.nabilrn.space/api';
 
 export function normalizeApiBase(value?: string): string {
   return value?.trim().replace(/\/+$/, '') ?? '';

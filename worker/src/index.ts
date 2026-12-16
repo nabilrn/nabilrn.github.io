@@ -13,6 +13,7 @@ interface D1PreparedStatement {
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
+  withSession?(constraintOrBookmark?: string): D1Database;
 }
 
 interface RateLimiter {
@@ -23,8 +24,18 @@ interface LegacyKVNamespace {
   get(key: string): Promise<string | null>;
 }
 
+interface WorkerExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+interface ScheduledController {
+  scheduledTime: number;
+  cron: string;
+}
+
 type ExportedHandler<TEnv> = {
-  fetch(request: Request, env: TEnv): Response | Promise<Response>;
+  fetch(request: Request, env: TEnv, ctx?: WorkerExecutionContext): Response | Promise<Response>;
+  scheduled?(controller: ScheduledController, env: TEnv, ctx?: WorkerExecutionContext): void | Promise<void>;
 };
 
 export interface Env {
@@ -33,6 +44,8 @@ export interface Env {
   WRITE_LIMITER: RateLimiter;
   LEGACY_METRICS?: LegacyKVNamespace;
   ALLOWED_ORIGIN?: string;
+  GITHUB_REPO?: string;
+  GITHUB_TOKEN?: string;
 }
 
 type HourViewsRow = {
@@ -56,6 +69,33 @@ type TopPageRow = {
 
 const ROLLING_HOURS = 24;
 const MAX_BODY_BYTES = 4096;
+const ANALYTICS_RETENTION_DAYS = 90;
+const SUMMARY_CACHE_TTL_SECONDS = 30;
+const GITHUB_CACHE_TTL_SECONDS = 3600;
+const SUMMARY_CACHE_KEY = 'https://cache.internal/portfolio-metrics/analytics-summary';
+const DEFAULT_GITHUB_REPO = 'nabilrn/nabilrn.github.io';
+
+function normalizeRoutePath(pathname: string) {
+  return pathname.replace(/^\/api(?=\/|$)/, '') || '/';
+}
+
+function defaultCache(): Cache | null {
+  try {
+    const cacheStorage = (globalThis as unknown as { caches?: { default?: Cache } }).caches;
+    return cacheStorage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readOnlyDb(db: D1Database): D1Database {
+  return typeof db.withSession === 'function' ? db.withSession('first-unconstrained') : db;
+}
+
+function scheduleWork(ctx: WorkerExecutionContext | undefined, work: Promise<unknown>) {
+  const safe = work.catch(() => undefined);
+  if (ctx) ctx.waitUntil(safe);
+}
 
 function allowedOrigins(env: Env) {
   return (env.ALLOWED_ORIGIN ?? '')
@@ -147,8 +187,8 @@ async function readJsonObject(request: Request): Promise<Record<string, unknown>
   return value as Record<string, unknown>;
 }
 
-function extractPostId(url: URL) {
-  const parts = url.pathname.split('/').filter(Boolean);
+function extractPostId(pathname: string) {
+  const parts = pathname.split('/').filter(Boolean);
   if (parts.length !== 2 || parts[0] !== 'metrics') return null;
   let postId: string;
   try { postId = decodeURIComponent(parts[1] ?? ''); } catch { return null; }
@@ -401,8 +441,120 @@ async function setLikeState(db: D1Database, postId: string, visitorId: string, r
   ]);
 }
 
-async function handleRequest(request: Request, env: Env): Promise<Response> {
+async function getCachedAnalyticsSummary(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
+  const cache = defaultCache();
+  if (cache) {
+    const cached = await cache.match(SUMMARY_CACHE_KEY);
+    if (cached) {
+      return json(request, env, await cached.json(), { headers: { 'X-Cache': 'HIT' } });
+    }
+  }
+
+  const summary = await getAnalyticsSummary(readOnlyDb(env.DB));
+  if (cache) {
+    const entry = new Response(JSON.stringify(summary), {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': `public, max-age=${SUMMARY_CACHE_TTL_SECONDS}`,
+      },
+    });
+    scheduleWork(ctx, cache.put(SUMMARY_CACHE_KEY, entry));
+  }
+  return json(request, env, summary, { headers: { 'X-Cache': 'MISS' } });
+}
+
+function invalidateSummaryCache(ctx?: WorkerExecutionContext) {
+  const cache = defaultCache();
+  if (cache) scheduleWork(ctx, cache.delete(SUMMARY_CACHE_KEY));
+}
+
+function parseCompactCount(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) return Math.round(raw);
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase().replace(/,/g, '');
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)([km])?$/);
+  if (!match) return null;
+  const base = Number(match[1]);
+  if (!Number.isFinite(base)) return null;
+  const multiplier = match[2] === 'm' ? 1_000_000 : match[2] === 'k' ? 1_000 : 1;
+  return Math.round(base * multiplier);
+}
+
+async function fetchGitHubStars(repo: string, token?: string): Promise<number | null> {
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'nabilrn-portfolio-metrics-worker/1.0',
+  };
+  if (token?.trim()) headers.Authorization = `Bearer ${token.trim()}`;
+
+  try {
+    const upstream = await fetch(`https://api.github.com/repos/${repo}`, { headers });
+    if (upstream.ok) {
+      const data = await upstream.json() as { stargazers_count?: unknown };
+      const count = parseCompactCount(data?.stargazers_count);
+      if (count !== null) return count;
+    }
+  } catch {
+    // Fall through to Shields fallback when GitHub API rate-limits shared egress IPs.
+  }
+
+  try {
+    const shields = await fetch(`https://img.shields.io/github/stars/${repo}.json`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'nabilrn-portfolio-metrics-worker/1.0' },
+    });
+    if (shields.ok) {
+      const data = await shields.json() as { value?: unknown; message?: unknown };
+      const count = parseCompactCount(data?.value ?? data?.message);
+      if (count !== null) return count;
+    }
+  } catch {
+    // Both upstreams unavailable.
+  }
+
+  return null;
+}
+
+async function getGitHubStats(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
+  const repo = (env.GITHUB_REPO ?? DEFAULT_GITHUB_REPO).trim() || DEFAULT_GITHUB_REPO;
+  const cacheKey = `https://cache.internal/portfolio-metrics/github/${encodeURIComponent(repo)}`;
+  const cache = defaultCache();
+  if (cache) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      return json(request, env, await cached.json(), { headers: { 'X-Cache': 'HIT' } });
+    }
+  }
+
+  const stars = await fetchGitHubStars(repo, env.GITHUB_TOKEN);
+  if (stars === null) {
+    return json(request, env, { error: 'GitHub stats unavailable' }, { status: 502 });
+  }
+  const payload = { repo, stars, updatedAt: new Date().toISOString() };
+  if (cache) {
+    const entry = new Response(JSON.stringify(payload), {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': `public, max-age=${GITHUB_CACHE_TTL_SECONDS}`,
+      },
+    });
+    scheduleWork(ctx, cache.put(cacheKey, entry));
+  }
+  return json(request, env, payload, { headers: { 'X-Cache': 'MISS' } });
+}
+
+async function pruneOldAnalytics(db: D1Database, now = new Date()) {
+  const cutoff = new Date(now.getTime() - ANALYTICS_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  const cutoffHour = utcHourKey(cutoff);
+  await db.batch([
+    db.prepare('DELETE FROM analytics_hourly WHERE hour < ?1').bind(cutoffHour),
+    db.prepare('DELETE FROM analytics_hourly_visitors WHERE hour < ?1').bind(cutoffHour),
+  ]);
+  return cutoffHour;
+}
+
+async function handleRequest(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const pathname = normalizeRoutePath(url.pathname);
 
     if (request.method === 'OPTIONS') {
       if (!isAllowedOrigin(request, env)) return json(request, env, { error: 'Origin not allowed' }, { status: 403 });
@@ -413,7 +565,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return json(request, env, { error: 'Origin not allowed' }, { status: 403 });
     }
 
-    const knownRoute = url.pathname === '/analytics/summary' || url.pathname === '/analytics/view' || extractPostId(url);
+    const postId = extractPostId(pathname);
+    const knownRoute = pathname === '/analytics/summary'
+      || pathname === '/analytics/view'
+      || pathname === '/stats/github'
+      || Boolean(postId);
     if (!knownRoute) return json(request, env, { error: 'Not found' }, { status: 404 });
     if (request.method === 'GET' || request.method === 'POST') {
       // Anonymous IDs are client-controlled. A generous per-IP limit is a coarse
@@ -427,14 +583,21 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       }
     }
 
-    if (url.pathname === '/analytics/summary') {
+    if (pathname === '/analytics/summary') {
       if (request.method !== 'GET') {
         return json(request, env, { error: 'Method not allowed' }, { status: 405 });
       }
-      return json(request, env, await getAnalyticsSummary(env.DB));
+      return getCachedAnalyticsSummary(request, env, ctx);
     }
 
-    if (url.pathname === '/analytics/view') {
+    if (pathname === '/stats/github') {
+      if (request.method !== 'GET') {
+        return json(request, env, { error: 'Method not allowed' }, { status: 405 });
+      }
+      return getGitHubStats(request, env, ctx);
+    }
+
+    if (pathname === '/analytics/view') {
       if (request.method !== 'POST') {
         return json(request, env, { error: 'Method not allowed' }, { status: 405 });
       }
@@ -448,15 +611,16 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
       const path = normalizePath(typeof payload.path === 'string' ? payload.path : undefined);
       await env.DB.batch(siteViewStatements(env.DB, path, visitorId));
+      invalidateSummaryCache(ctx);
       return json(request, env, { ok: true });
     }
 
-    const postId = extractPostId(url);
     if (!postId) return json(request, env, { error: 'Not found' }, { status: 404 });
 
     if (request.method === 'GET') {
       const visitorId = normalizeVisitorId(url.searchParams.get('visitorId')) ?? undefined;
-      let state = await readEngagementState(env.DB, postId, visitorId);
+      const reader = env.LEGACY_METRICS ? env.DB : readOnlyDb(env.DB);
+      let state = await readEngagementState(reader, postId, visitorId);
       if (await importMissingLegacyState(env, state, postId, visitorId)) {
         state = await readEngagementState(env.DB, postId, visitorId);
       }
@@ -490,6 +654,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     if (action === 'view' && visitorId) {
       await registerArticleView(env.DB, postId, visitorId);
+      invalidateSummaryCache(ctx);
     } else if (action === 'like' && visitorId) {
       await setLikeState(env.DB, postId, visitorId, typeof payload.liked === 'boolean' ? payload.liked : undefined);
     } else {
@@ -507,14 +672,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const start = Date.now();
-    const path = new URL(request.url).pathname;
-    const route = path === '/analytics/summary' || path === '/analytics/view'
+    const path = normalizeRoutePath(new URL(request.url).pathname);
+    const route = path === '/analytics/summary' || path === '/analytics/view' || path === '/stats/github'
       ? path : path.startsWith('/metrics/') ? '/metrics/:post' : 'other';
     let response: Response;
     try {
-      response = await handleRequest(request, env);
+      response = await handleRequest(request, env, ctx);
     } catch (error) {
       if (error instanceof PayloadError) {
         response = json(request, env, { error: error.message }, { status: error.status });
@@ -526,5 +691,16 @@ export default {
     console.log(JSON.stringify({ event: 'metrics_request', route, method: request.method,
       status: response.status, durationMs: Date.now() - start }));
     return response;
+  },
+
+  async scheduled(controller, env): Promise<void> {
+    const start = Date.now();
+    const cutoffHour = await pruneOldAnalytics(env.DB, new Date(controller.scheduledTime || Date.now()));
+    console.log(JSON.stringify({
+      event: 'analytics_retention_prune',
+      cron: controller.cron,
+      cutoffHour,
+      durationMs: Date.now() - start,
+    }));
   },
 } satisfies ExportedHandler<Env>;

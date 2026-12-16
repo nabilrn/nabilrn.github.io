@@ -1,5 +1,6 @@
 ---
 import BrandIcon from '../icons/BrandIcon.astro';
+import { getMetricsApiBase } from '../../lib/metrics';
 
 interface Props {
     repo?: string;
@@ -7,6 +8,35 @@ interface Props {
 
 const { repo = 'nabilrn/nabilrn.github.io' } = Astro.props;
 const repoUrl = `https://github.com/${repo}`;
+const apiBase = getMetricsApiBase();
+
+let initialStars = 0;
+try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'nabilrn-portfolio/1.0',
+    };
+    if (import.meta.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${import.meta.env.GITHUB_TOKEN}`;
+    const response = await fetch(`https://api.github.com/repos/${repo}`, {
+        headers,
+        signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (response.ok) {
+        const data = (await response.json()) as { stargazers_count?: number };
+        const parsed = Number(data?.stargazers_count);
+        if (Number.isFinite(parsed) && parsed >= 0) initialStars = parsed;
+    }
+} catch {
+    // Keep static build healthy if GitHub API is unreachable.
+}
+
+const initialLabel = new Intl.NumberFormat('en', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+}).format(initialStars).toLowerCase();
 ---
 
 <a
@@ -16,11 +46,12 @@ const repoUrl = `https://github.com/${repo}`;
     rel="noopener"
     data-github-stars
     data-repo={repo}
-    title="GitHub stars"
-    aria-label="View source repository on GitHub"
+    data-api-base={apiBase}
+    title={`${initialStars.toLocaleString('en')} GitHub stars`}
+    aria-label={`${initialStars.toLocaleString('en')} GitHub stars — view source repository`}
 >
     <BrandIcon name="github" size={15} />
-    <span class="github-stars-count" data-github-stars-count>0</span>
+    <span class="github-stars-count" data-github-stars-count>{initialLabel}</span>
     <span class="sr-only">GitHub stars</span>
 </a>
 
@@ -36,6 +67,7 @@ const repoUrl = `https://github.com/${repo}`;
 
         document.querySelectorAll('[data-github-stars]').forEach((root) => {
             const repo = root.getAttribute('data-repo');
+            const apiBase = (root.getAttribute('data-api-base') || '').trim().replace(/\/+$/, '');
             const countNode = root.querySelector('[data-github-stars-count]');
             if (!repo || !countNode) return;
 
@@ -58,15 +90,19 @@ const repoUrl = `https://github.com/${repo}`;
                 // Ignore malformed or unavailable storage.
             }
 
-            fetch(`https://api.github.com/repos/${repo}`, {
-                headers: { Accept: 'application/vnd.github+json' },
+            const endpoint = apiBase
+                ? `${apiBase}/stats/github`
+                : `https://api.github.com/repos/${repo}`;
+            fetch(endpoint, {
+                headers: { Accept: 'application/json' },
             })
                 .then((response) => {
                     if (!response.ok) throw new Error('GitHub stars request failed');
                     return response.json();
                 })
                 .then((data) => {
-                    const count = Number(data?.stargazers_count) || 0;
+                    const count = Number(data?.stars ?? data?.stargazers_count);
+                    if (!Number.isFinite(count) || count < 0) return;
                     render(count);
                     try {
                         localStorage.setItem(cacheKey, JSON.stringify({ count, timestamp: Date.now() }));
@@ -75,7 +111,7 @@ const repoUrl = `https://github.com/${repo}`;
                     }
                 })
                 .catch(() => {
-                    // Keep the static fallback when GitHub is unavailable.
+                    // Keep the build-time star count when live fetch is unavailable.
                 });
         });
     })();

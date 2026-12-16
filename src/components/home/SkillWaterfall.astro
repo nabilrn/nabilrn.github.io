@@ -16,7 +16,7 @@ type SkillTrack = {
 
 // Repeat enough complete sequences to fill tall desktop panels while keeping
 // every loop offset equal to exactly one sequence (not half the whole track).
-const REPEAT_COUNT = 8;
+const REPEAT_COUNT = 4;
 const LOOP_SHIFT = `-${100 / REPEAT_COUNT}%`;
 const TARGET_SPEED = 14;
 const ICON_PITCH = 42;
@@ -103,13 +103,41 @@ const monoUrl = (item: SkillItem) => {
 };
 const colorUrl = (item: SkillItem) => item.source === 'lobe' && item.colorAsset ? lobeIconUrl(item.slug, true) : null;
 const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH) / TARGET_SPEED)}s`;
+
+// Emit each skill's custom properties once in a stylesheet instead of repeating
+// ~200-byte inline styles across every duplicated waterfall sequence.
+const skillClassMap = new Map<string, string>();
+const skillRuleLines: string[] = [];
+let skillIndex = 0;
+for (const track of tracks) {
+    for (const item of track.items) {
+        const key = `${item.source}:${item.slug}:${item.colorAsset ? 'c' : 'm'}`;
+        if (skillClassMap.has(key)) continue;
+        const className = `sk-${skillIndex++}`;
+        skillClassMap.set(key, className);
+        const coloredAsset = colorUrl(item);
+        const decls = [
+            `--skill-icon:url('${monoUrl(item)}')`,
+            coloredAsset ? `--skill-color-icon:url('${coloredAsset}')` : '',
+            item.color ? `--brand-color:${item.color}` : '',
+            item.scale && item.scale !== 1 ? `--icon-scale:${item.scale}` : '',
+        ].filter(Boolean);
+        skillRuleLines.push(`.skill-waterfall .${className}{${decls.join(';')}}`);
+    }
+}
+const skillIconCss = skillRuleLines.join('');
+const skillClassFor = (item: SkillItem) =>
+    skillClassMap.get(`${item.source}:${item.slug}:${item.colorAsset ? 'c' : 'm'}`) ?? '';
 ---
 
-<div class="skill-waterfall" aria-label="Technology stack">
+<style is:global set:html={skillIconCss}></style>
+
+<div class="skill-waterfall" role="region" aria-label="Technology stack">
     {tracks.map((track) => (
         <div
             class:list={['skill-column', `is-${track.direction}`]}
             style={`--track-duration:${durationFor(track.items.length)};--loop-shift:${LOOP_SHIFT}`}
+            role="group"
             aria-label={track.label}
         >
             <div class="skill-track">
@@ -119,9 +147,8 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
                             const coloredAsset = colorUrl(item);
                             return (
                                 <span
-                                    class:list={['skill-item', coloredAsset && 'has-color-asset']}
+                                    class:list={['skill-item', skillClassFor(item), coloredAsset && 'has-color-asset']}
                                     data-skill-label={item.label}
-                                    style={`--skill-icon:url('${monoUrl(item)}');--skill-color-icon:${coloredAsset ? `url('${coloredAsset}')` : 'none'};--brand-color:${item.color ?? 'var(--text)'};--icon-scale:${item.scale ?? 1}`}
                                 />
                             );
                         })}
@@ -143,6 +170,7 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 10px;
         overflow: hidden;
+        contain: layout style paint;
         -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
         mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
     }
@@ -152,6 +180,7 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
         min-width: 0;
         min-height: 0;
         overflow: hidden;
+        contain: layout style paint;
     }
 
     .skill-track {
@@ -179,6 +208,9 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
     }
 
     .skill-item {
+        --brand-color: var(--text);
+        --icon-scale: 1;
+        --skill-color-icon: none;
         position: relative;
         width: var(--skill-size);
         height: var(--skill-size);
@@ -301,12 +333,16 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
 
         const tooltip = document.createElement('div');
         tooltip.className = 'skill-floating-tooltip';
-        tooltip.setAttribute('role', 'tooltip');
+        tooltip.setAttribute('aria-hidden', 'true');
         document.body.appendChild(tooltip);
 
         skillEvents = new AbortController();
         const { signal } = skillEvents;
-        const hideTooltip = () => tooltip.classList.remove('is-visible');
+        const hideTooltip = () => {
+            tooltip.classList.remove('is-visible');
+            tooltip.removeAttribute('role');
+            tooltip.setAttribute('aria-hidden', 'true');
+        };
 
         // Capture non-bubbling pointer events and react only to the item itself.
         // Entering or leaving a nested icon layer should not toggle the tooltip.
@@ -314,6 +350,8 @@ const durationFor = (itemCount: number) => `${Math.round((itemCount * ICON_PITCH
             if (!(target instanceof HTMLElement) || !target.dataset.skillLabel) return;
 
             tooltip.textContent = target.dataset.skillLabel;
+            tooltip.setAttribute('role', 'tooltip');
+            tooltip.removeAttribute('aria-hidden');
             tooltip.style.left = '0px';
             tooltip.style.top = '0px';
             tooltip.classList.add('is-visible');

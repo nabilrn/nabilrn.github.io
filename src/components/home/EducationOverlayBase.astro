@@ -90,7 +90,7 @@ const { campusPhoto, campusPhotoDesktopMedia } = getSiteContent().home.education
         </div>
     </div>
 
-<script define:vars={{ campusPhotoDesktopMedia }} data-astro-rerun>
+<script is:inline define:vars={{ campusPhotoDesktopMedia }} data-astro-rerun>
     const photo = document.querySelector('.education-photo img');
     if (photo && window.matchMedia(campusPhotoDesktopMedia).matches) {
         photo.fetchPriority = 'high';

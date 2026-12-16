@@ -273,11 +273,11 @@
         button.type = 'button';
         button.className = 'tweet-metric tweet-action tweet-like-action';
         button.dataset.homeLike = postId;
-        button.setAttribute('aria-label', 'Like post');
         button.setAttribute('aria-pressed', 'false');
+        button.title = 'Like post';
         const icon = metric.querySelector('svg')?.outerHTML ?? '';
         const count = metric.querySelector<HTMLElement>('[data-blog-likes]')?.textContent ?? '0';
-        button.innerHTML = `<span class="heart-shell" aria-hidden="true">${icon}</span><span data-blog-likes>${count}</span>`;
+        button.innerHTML = `<span class="sr-only">Like post: </span><span class="heart-shell" aria-hidden="true">${icon}</span><span data-blog-likes>${count}</span>`;
         metric.replaceWith(button);
         return button;
     };
@@ -287,11 +287,11 @@
         button.type = 'button';
         button.className = 'tweet-metric tweet-action tweet-share-action';
         button.dataset.homeShare = postId;
-        button.setAttribute('aria-label', 'Share post');
         button.setAttribute('aria-haspopup', 'dialog');
         button.setAttribute('aria-expanded', 'false');
         button.title = 'Share post';
         button.innerHTML = `
+            <span class="sr-only">Share post: </span>
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="18" cy="5" r="3"></circle>
                 <circle cx="6" cy="12" r="3"></circle>
@@ -550,7 +550,7 @@
         });
     };
 
-    const contextFromTarget = (target: Element, type: 'like' | 'share'): EngagementContext | null => {
+    const contextFromTarget = (target: Element): EngagementContext | null => {
         const engageRoot = target.closest<HTMLElement>('.engage[data-post-id]');
         if (engageRoot) return contextFromEngagementRoot(engageRoot);
         const homePost = target.closest<HTMLElement>('.tweet-post[data-blog-post-id]');
@@ -564,7 +564,7 @@
 
         const likeButton = target.closest<HTMLButtonElement>('[data-like-btn], [data-home-like]');
         if (likeButton) {
-            const context = contextFromTarget(likeButton, 'like');
+            const context = contextFromTarget(likeButton);
             if (!context) return;
             event.preventDefault();
             event.stopPropagation();
@@ -574,7 +574,7 @@
 
         const shareButton = target.closest<HTMLButtonElement>('[data-share-trigger], [data-home-share]');
         if (shareButton) {
-            const context = contextFromTarget(shareButton, 'share');
+            const context = contextFromTarget(shareButton);
             if (!context) return;
             event.preventDefault();
             event.stopPropagation();
@@ -703,6 +703,18 @@
     }
 
     .portfolio-share-backdrop[hidden] { display: none; }
+
+    .tweet-action .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
 
     .portfolio-share-dialog {
         width: min(520px, 100%);

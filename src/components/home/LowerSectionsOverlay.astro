@@ -83,7 +83,7 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
             <div class="tweet-author-copy">
               <div class="tweet-name-row">
                 <strong>{content.profile.name}</strong>
-                <span class="tweet-verified" aria-label="Verified"><VerifiedIcon size={12} /></span>
+                <span class="tweet-verified" role="img" aria-label="Verified"><VerifiedIcon size={12} /></span>
               </div>
               <span class="tweet-handle">@NabilrizkiN · {post.date}</span>
             </div>
@@ -145,7 +145,7 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
   }
   .home-redesign .analytics-period,
   .home-redesign .blog-all-link {
-    color: color-mix(in srgb, var(--muted) 84%, transparent);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: 7.5px;
     line-height: 1;
@@ -210,7 +210,7 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft))
   .home-redesign .analytics-chart-ticks {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    color: color-mix(in srgb, var(--muted) 76%, transparent);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: 6.5px;
     line-height: 1;

@@ -398,38 +398,3 @@ const blogCollectionJson = JSON.stringify({
 		.post-content-link p { font-size: 13.5px; }
 	}
 </style>
-
-<script is:inline define:vars={{ noMatchesMessage: content.noMatches }}>
-	(() => {
-		const root = document.querySelector('[data-blog-feed-root]');
-		if (!root) return;
-
-		const cards = Array.from(root.querySelectorAll('[data-post-search]'));
-		const emptyState = root.querySelector('[data-empty-state]');
-		const search = root.querySelector('[data-blog-search]');
-		if (!(search instanceof HTMLInputElement)) return;
-
-		const normalize = (value) => value
-			.normalize('NFKD')
-			.replace(/[\u0300-\u036f]/g, '')
-			.toLowerCase();
-
-		const apply = () => {
-			const query = normalize(search.value.trim());
-			let visible = 0;
-			for (const card of cards) {
-				const haystack = card.getAttribute('data-post-search') || '';
-				const matches = !query || haystack.includes(query);
-				card.hidden = !matches;
-				if (matches) visible++;
-			}
-			if (emptyState) {
-				emptyState.hidden = visible > 0;
-				emptyState.textContent = noMatchesMessage;
-			}
-		};
-
-		search.addEventListener('input', apply);
-		apply();
-	})();
-</script>

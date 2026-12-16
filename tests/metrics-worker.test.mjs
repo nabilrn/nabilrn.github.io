@@ -215,3 +215,62 @@ test('failure updating visitor state rolls back the corresponding like delta', a
   assert.equal((await worker.fetch(makeLike(true), workerEnv)).status, 500);
   assert.deepEqual(await articleState(workerEnv), { views: 0, likes: 0, shares: 0, liked: false });
 });
+
+test('supports optional /api prefix for same-origin zone routing', async (t) => {
+  const workerEnv = env({ DB: sqliteFixture(t) });
+  const write = await worker.fetch(post('/api/metrics/same-origin-post', { action: 'view', visitorId }), workerEnv);
+  assert.equal(write.status, 200);
+  assert.deepEqual(await write.json(), { views: 1, likes: 0, shares: 0, liked: false });
+
+  const summary = await worker.fetch(new Request(api + '/api/analytics/summary', { headers: { Origin: origin } }), workerEnv);
+  assert.equal(summary.status, 200);
+  const body = await summary.json();
+  assert.equal(body.pageviews, 1);
+  assert.equal(body.visitors, 1);
+  assert.equal(body.last24Hours.length, 24);
+});
+
+test('GET /stats/github returns normalized repository stars and falls back when GitHub rate-limits', async () => {
+  const previousFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls++;
+    if (String(url).includes('api.github.com')) {
+      return new Response('rate limited', { status: 403 });
+    }
+    assert.match(String(url), /img\.shields\.io\/github\/stars\/nabilrn\/nabilrn\.github\.io\.json/);
+    return new Response(JSON.stringify({ value: '1.2k' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const res = await worker.fetch(new Request(api + '/stats/github', { headers: { Origin: origin } }), env());
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.repo, 'nabilrn/nabilrn.github.io');
+    assert.equal(data.stars, 1200);
+    assert.equal(calls, 2);
+    assert.equal(typeof data.updatedAt, 'string');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('scheduled retention prunes analytics rows older than 90 days while keeping recent buckets', async (t) => {
+  const DB = sqliteFixture(t);
+  const workerEnv = env({ DB });
+  await DB.batch([
+    DB.prepare("INSERT INTO analytics_hourly (hour, path, views) VALUES ('2025-01-01T00', '/', 9)").bind(),
+    DB.prepare("INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES ('2025-01-01T00', 'old-v')").bind(),
+    DB.prepare("INSERT INTO analytics_hourly (hour, path, views) VALUES ('2026-12-16T07', '/', 3)").bind(),
+    DB.prepare("INSERT INTO analytics_hourly_visitors (hour, visitor_id) VALUES ('2026-12-16T07', 'new-v')").bind(),
+  ]);
+
+  await worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 16, 3, 0, 0), cron: '0 3 * * *' }, workerEnv);
+
+  const remainingHours = await DB.prepare('SELECT hour, views FROM analytics_hourly ORDER BY hour').bind().all();
+  const remainingVisitors = await DB.prepare('SELECT hour, visitor_id FROM analytics_hourly_visitors ORDER BY hour').bind().all();
+  assert.deepEqual(remainingHours.results.map((row) => ({ ...row })), [{ hour: '2026-12-16T07', views: 3 }]);
+  assert.deepEqual(remainingVisitors.results.map((row) => ({ ...row })), [{ hour: '2026-12-16T07', visitor_id: 'new-v' }]);
+});

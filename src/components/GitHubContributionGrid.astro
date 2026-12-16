@@ -94,7 +94,7 @@ const formatTooltipDate = (date: string) => {
 <figure class="contribution-panel" aria-labelledby="github-activity-caption">
     {activities.length > 0 ? (
         <>
-            <div class="contribution-calendar" aria-label={copy.chartAlt} style={`--week-count:${weekCount};`}>
+            <div class="contribution-calendar" role="group" aria-label={copy.chartAlt} style={`--week-count:${weekCount};`}>
                 <div class="month-row" aria-hidden="true">
                     {monthLabels.map((month) => (
                         <span style={`grid-column:${month.weekIndex + 1};`}>{month.label}</span>
@@ -109,10 +109,10 @@ const formatTooltipDate = (date: string) => {
                         return (
                             <span
                                 class="contribution-day"
+                                role="img"
                                 data-level={day.level}
-                                data-contribution-tooltip={tooltip}
                                 aria-label={tooltip}
-                                tabindex="0"
+                                tabindex={day.date === lastDate ? '0' : '-1'}
                             ></span>
                         );
                     })}
@@ -190,7 +190,7 @@ const formatTooltipDate = (date: string) => {
     .month-row {
         min-height: 12px;
         margin-bottom: 5px;
-        color: color-mix(in srgb, var(--muted) 82%, transparent);
+        color: var(--muted);
         font-family: var(--font-sans);
         font-size: 9px;
         line-height: 1;
@@ -205,6 +205,7 @@ const formatTooltipDate = (date: string) => {
         grid-template-rows: repeat(7, var(--cell-size));
         grid-auto-flow: column;
         row-gap: var(--cell-gap);
+        contain: layout style;
     }
 
     .contribution-day,
@@ -232,14 +233,12 @@ const formatTooltipDate = (date: string) => {
 
     .contribution-day:not(.is-future) {
         cursor: default;
-        outline: 1px solid transparent;
-        outline-offset: 1px;
-        transition: background 100ms ease, outline-color 100ms ease;
     }
 
     .contribution-day:hover,
     .contribution-day:focus-visible {
-        outline-color: color-mix(in srgb, var(--text) 78%, transparent);
+        outline: 1px solid color-mix(in srgb, var(--text) 78%, transparent);
+        outline-offset: 1px;
         background: color-mix(in srgb, var(--text) 88%, transparent);
         z-index: 2;
     }

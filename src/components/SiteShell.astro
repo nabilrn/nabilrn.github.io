@@ -37,7 +37,7 @@ const activeSection = isBlogPage ? 'blog' : isHomePage ? 'overview' : 'none';
 
 	<HomePageLifecycle />
 	<EngagementEnhancements />
-	<BlogUXEnhancements />
+	{isBlogPage && <BlogUXEnhancements />}
 	{isHomePage && <HomeResponsiveArchitecture />}
 	{isHomePage && <HomeLightModePolish />}
 </div>
